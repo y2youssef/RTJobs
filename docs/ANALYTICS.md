@@ -96,6 +96,27 @@ docker compose exec enrichment python scripts/report_enrichment.py \
 docker compose cp enrichment:/tmp/analytics.json artifacts/report.json
 ```
 
+### Classified-jobs export for outside classifier work
+
+`scripts/export_classifications.py` exports every job classified with one prompt
+version (default: the current prompt): the raw job, the exact `model_input`, the
+full classification, the Telegram channel TITLE it went to (never the chat ID),
+its share of the request cost, plus the system prompt, schema, taxonomy and a
+README with the counts and cost baseline. Hiring-manager names (never sent to the
+model) are dropped; descriptions stay as posted. It reads SQLite read-only; the
+only network calls are read-only `getChat` lookups for the channel titles. It runs
+where the database and channel map are:
+
+```bash
+docker cp scripts/export_classifications.py rtjobs-monitor-1:/tmp/
+docker exec -w /app -e PYTHONPATH=/app rtjobs-monitor-1 \
+  python /tmp/export_classifications.py --output /tmp/export
+docker cp rtjobs-monitor-1:/tmp/export exports/classified-$(date +%Y%m%d)
+```
+
+First export 2026-10-27: 4,313 jobs on prompt `471001db34d1b320` (Oct 24 14:57
+to Oct 27 19:00 Cairo), $0.37 per 1,000 jobs.
+
 Use SQLite's backup API for a consistent live backup; copying only the `.db` file
 can omit uncheckpointed WAL data. Production timestamps are local Cairo time.
 Run local reports with the same timezone, for example `TZ=Africa/Cairo`.

@@ -107,6 +107,11 @@ back by itself if a board never succeeds, a worker is down or cycles stall.
 `scripts/deploy.sh --dry-run` stops after the tests (any branch). Chrome and
 Python packages are pinned (`docker/chrome-base.Dockerfile`, `requirements.lock`);
 upgrading Chrome is a deliberate `scripts/build_chrome_base.sh --upgrade`.
+
+Production runs on a Windows PC inside WSL2 Ubuntu with Docker Engine installed
+in Ubuntu (not Docker Desktop, whose host networking differs). The repo and
+volumes live in the WSL filesystem; remote deploys go over Tailscale SSH. Setup
+rules: AGENTS.md, "Production host".
 Records of every deploy: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 - `ofelia` triggers the scraper container **every 3 minutes** (set
@@ -468,6 +473,10 @@ family × sector/tools/certifications dashboard:
 ```bash
 python scripts/report_enrichment.py --db PATH --output report.json --html dashboard.html
 ```
+
+To share classified jobs (full job, model input, classification, channel title,
+cost share) for outside classifier work, see `scripts/export_classifications.py`
+in the analytics guide.
 
 Coverage is explicit;
 missing salary, currency, work setup and employer sector are never invented.

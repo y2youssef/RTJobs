@@ -287,9 +287,12 @@ persists in the `indeed_profile` volume, re-login only on expiry with a
   Sync/async CDP default-context cookies and live samples from all three boards
   passed upgrade checks. Upstream caps repeated Cloudflare solve attempts at
   three; this is not an overall deadline for every wait in the solver.
-- Docker hosting verified end-to-end on this machine: ofelia fires every
-  6 min → one-shot `rtjobs` container → LinkedIn (logged-in session in the
-  `chrome_profile` volume) + Wuzzuf scrape → SQLite + Telegram.
+- Production host since 2026-11-28 17:30 Cairo: a Windows PC running the whole
+  stack inside WSL2 Ubuntu (see "Production host" below): ofelia fires every
+  3 min → one-shot `rtjobs` container → 4 boards in parallel → SQLite +
+  Telegram. Until 2026-11-25 it ran on the development laptop, which is now
+  dev-only: never start the production compose on a second machine (double
+  Telegram posts, two LinkedIn sessions from different hosts).
 - Job-family classification and delivery enabled 2026-10-04 at 16:42 Cairo.
   First production batch: 13/13 new jobs classified and delivered to 11 families;
   all three boards completed `ok`. Worker service is `enrichment`, separate from
@@ -298,7 +301,8 @@ persists in the `indeed_profile` volume, re-login only on expiry with a
   `curl http://localhost:9222/json/version` on the host returns Chrome's
   DevTools info (open localhost:9222 / chrome://inspect to drive it —
   this is how checkpoints/2FA get solved manually). Endpoint is only up
-  while a run is active.
+  while a run is active. From another machine: `ssh -L 9222:localhost:9222`
+  to the production host over Tailscale, then localhost:9222 locally.
 - Wuzzuf: 15 jobs/page, enriched from SSR state, deduped, saved, notified.
 - Indeed: single sort=date search page (~15 jobs, no pagination — login-gated),
   JSON blobs only (no CSS selectors): `window.mosaic.providerData["mosaic-provider-jobcards"]`
@@ -515,7 +519,58 @@ port and logins disabled — never the production profile directly.
 - Tests that check "process group gone" via `os.killpg(pid, 0)` need an init
   process to reap zombies: run the suite in a container with `--init`.
 
+## Production host: Windows PC + WSL2 (2026-11-28)
+- Why it moved: the laptop's NVMe started failing reads 2026-11-25 09:02 Cairo.
+  At 09:45 `rtjobs.db` had 3 unreadable pages and the scraper, enrichment and
+  monitor crash-looped on "database disk image is malformed". NOTHING alerted:
+  the monitor needs the same database (backlog). Down until 2026-11-28 17:30
+  Cairo (cycle 18880); jobs posted meanwhile are lost (Gotchas #4 trade-off).
+- Recovery (docs/DEPLOYMENT.md has the details): every readable table copied into
+  a fresh file; `scrape_batches` (unreadable root page) rebuilt from a raw copy
+  with `sqlite3 .recover`. An empty `scrape_batches` would have hung enrichment
+  for good (`b.status!='running'` on a missing row is NULL, so the batch is
+  skipped forever). GNU tar zero-fills a damaged file from its first bad block:
+  never rescue a damaged file with tar. A WAL database is read from a `:ro`
+  mount only with `immutable=1` (plain mode=ro cannot create the -shm file).
+- Docker Engine INSIDE WSL Ubuntu (get.docker.com), NOT Docker Desktop: Desktop
+  runs containers in its own VM, its `network_mode: host` is opt-in and behaves
+  differently (CDP on loopback, Gotchas #2), and it starts only after a Windows
+  login. Docker Desktop's WSL integration stays off; `/etc/wsl.conf` has
+  `[boot] systemd=true` (Docker starts with WSL) and
+  `[interop] appendWindowsPath=false` (keeps Windows binaries off the PATH).
+- Repo, venv and volumes live in the WSL filesystem: `~/RTJobs`, cloned with
+  Ubuntu's git. Never `/mnt/c` (slow, wrong permissions for uid 1000) and never
+  Git for Windows (CRLF breaks `docker/entrypoint.sh`). The folder must be named
+  `RTJobs`: compose derives the `rtjobs_*` volume names from it.
+- WSL must stay up: `.wslconfig` `[general] instanceIdleTimeout=-1` and
+  `[wsl2] vmIdleTimeout=-1`, plus a Task Scheduler task at startup ("run whether
+  user is logged on or not", the 3-day stop limit UNCHECKED) running
+  `wsl.exe -d <distro> --exec sleep infinity`. Windows sleep/hibernate are off.
+- Remote access: Tailscale runs INSIDE WSL (`tailscale up --ssh`). Deploy from
+  anywhere: ssh in, `cd ~/RTJobs && git pull && scripts/deploy.sh`. CDP only
+  through `ssh -L` (never expose 9222 on the tailnet). At the PC itself,
+  Windows Chrome reaches localhost:9222 through WSL's localhost forwarding
+  (default NAT networking; it is ignored in mirrored mode). Start Claude Code
+  in `~/RTJobs` on the PC so it reads this file.
+- The WSL disk is on an HDD by the user's choice (SSD space and wear, 2026-11-29);
+  do not move it without asking. Measured cost vs the laptop (Nov 18-25):
+  board_run p50 12s vs 4s, cycle p90 58s vs 22s, chrome_cold_start p90 12s vs
+  0.4s; WSL io pressure "full" ~17% over 5 min, cpu pressure 0; network stages
+  (job_list, search_page) unchanged. No cycle missed (max 102s of 180s), no job
+  lost. WSL writes ~2.7 GB/h.
+- Piped scripts need `docker exec -i`:
+  `ssh <host> 'docker exec -i rtjobs-monitor-1 python -' < query.py`.
+
 ## Backlog (open items; history in docs/archive/IMPROVEMENTS-2026-08-to-10.md)
+- An alert path that does not need the SQLite database: on 2026-11-25 the
+  monitor crashed on the same unreadable DB, and the outage went unnoticed for
+  ~10.5 h until the user saw it.
+- Indeed detail pages sometimes serve "Sign In | Indeed Accounts" instead of the
+  job (snapshot kind `detail_no_desc`); the job keeps its search snippet
+  (`detail_status: unavailable`). Laptop Nov 1-25: 38 of 828 jobs (4.6%), mostly
+  evenings; the PC's first evening: 7 of 26. Watch the rate; a fix belongs in
+  how the board treats that page (retry it later / run the login check), not
+  in the host.
 - pytest suite (+ CI later if more agents/people push): promote scripts/verify_*.py into `tests/`.
 - DECIDED (user, 2026-10-09): no page 2 / saturation catch-up. More than 25
   new LinkedIn jobs inside one 3-minute interval is not expected (steady state:
@@ -668,6 +723,14 @@ port and logins disabled — never the production profile directly.
   LinkedIn count-ahead limit 5, monitor no longer repeats a board's alert
   (reminders kept), `[alert] Sent:` log lines, Indeed bot-check prompt wording +
   next-attempt time, no ForceReply attempt in channels.
+- 2026-11-28 Cairo, first day on the PC host ("Production host" above): 17:30
+  production restarted from the restored data on the moved `afc7341` image.
+  ~19:14 `54b57d8` (log the shape of ID-less job-list entries) was switched in
+  and rolled back by the gate after two cycles (LinkedIn still failed `card_ids`
+  in both: the known already-degraded case). ~19:25 `aaa4e1c` deployed (image
+  `production-aaa4e1c-20261128-1922`, rollback `rollback-20261128-1922` =
+  afc7341): LinkedIn's inline message card is a notice, not a job (Gotchas #13a);
+  LinkedIn ok since.
 
 ## Immediate queue notifications
 - After committing a complete scrape cycle, notify `enrichment`; after committing

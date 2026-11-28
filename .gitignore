@@ -8,6 +8,10 @@ __pycache__
 backups/
 exports/
 artifacts/
+# Private research notes (the repo is public): plans and probe logs stay local
+research/
+# Home router/network diagnostics (addresses of private devices)
+routerlogs/
 *.bak
 *.pem
 *.key
