@@ -430,3 +430,54 @@ from production deploys): gate 46 checks, scrapling contract ok, Chrome
 151.0.7922.108; switched 18:39:19; verified all four boards ok/ok. Image
 `rtjobs-scraper:production-afc7341-20261026-1837`; rollback target
 `rtjobs-scraper:rollback-20261026-1837` (= a89c078). Schema unchanged.
+
+## 2026-11-25 to 11-28: laptop disk failure; production moved to a Windows PC (WSL2)
+
+- 2026-11-25 09:02 Cairo the laptop's NVMe began returning unrecovered read
+  errors (about 10 sectors). At 09:45 `rtjobs.db` (661 MB) had 3 unreadable
+  pages: the root page of `scrape_batches`, `sqlite_autoindex_seen_ids_1` and
+  `idx_latency_stage`. Every data table still read in full. The scraper,
+  enrichment and monitor crash-looped on "database disk image is malformed";
+  no alert went out because the monitor reads the same database. The user
+  noticed about 10.5 hours later.
+- Backup 2026-11-25 20:48-20:56: every readable table copied into a fresh file
+  (indexes rebuilt, `sqlite_sequence` and `user_version` kept), a raw `dd`
+  copy with only the 3 bad pages zeroed, and a tar of each volume. tar
+  zero-fills a damaged file from its first bad block, so only the separately
+  rescued database was trusted; the other damaged files were Chrome caches,
+  metrics and the LinkedIn profile's History. Cookies and logins read fine.
+- 2026-11-28: all 18,879 `scrape_batches` rows recovered from the raw copy with
+  `sqlite3 .recover` (lost_and_found, ids 1..18879, no gaps) into the database
+  that was restored. Without them enrichment would have skipped every batch.
+- New host: Windows PC, WSL2 Ubuntu, Docker Engine inside WSL (setup rules in
+  AGENTS.md "Production host"). Images moved with `docker save | docker load`
+  (same Chrome 151.0.7922.108 base and `afc7341` image), volumes restored from
+  the tars into compose-created volumes, damaged files deleted (Chrome rebuilt
+  them), database replaced by the recovered one, `.env` copied over SSH.
+- 17:30 first cycle on the PC (18880): it marked cycle 18879 `interrupted`, and
+  that cycle's 3 pending LinkedIn jobs were delivered at 17:30:36-38, about 3
+  days late. All four boards worked with their restored sessions from the first
+  run (no login, no Indeed code); LinkedIn was `degraded` only by the
+  `card_ids` message card until `aaa4e1c` (next section).
+  Outage: 2026-11-25 09:45 to 2026-11-28 17:30 Cairo; jobs posted meanwhile are
+  lost (first-page rule), except LinkedIn's window, which reaches back 1-2 hours.
+- First evening (to 2026-11-29 00:44): 81/81 cycles, no gaps, all new jobs
+  delivered. The WSL disk is on an HDD by choice, so runs are slower than on
+  the laptop (board_run p50 12s vs 4s, cycle p90 58s vs 22s) but no cycle or
+  job was lost.
+
+## 2026-11-28 19:25 Cairo: LinkedIn message card is not a job (`aaa4e1c`)
+
+PRs #1 (`6f0eb99`: log a text-free outline of job-list entries without a job
+ID) and #2 (`5fc9da6`: LinkedIn's `inlineResultCard` message card, counted in
+`paging.total` since about 2026-11-20, is a notice, not a job; the window is
+complete at total minus notices). Before, it failed `card_ids` in 832 of 1987
+runs and cost an empty page 2 plus a relevance probe per run.
+
+`scripts/deploy.sh` on the PC: `54b57d8` (PR #1 alone) switched in about 19:14
+and was rolled back by the gate at 19:15 after two cycles, because LinkedIn
+still failed `card_ids` in both (the known "already degraded" case). `aaa4e1c`
+(both PRs): gate passed (all offline checks, scrapling contract, Chrome
+151.0.7922.108), switched about 19:25, LinkedIn ok from the first cycle. Image
+`rtjobs-scraper:production-aaa4e1c-20261128-1922`; rollback target
+`rtjobs-scraper:rollback-20261128-1922` (= afc7341). Schema unchanged.

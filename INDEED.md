@@ -124,6 +124,10 @@ Fetch only for new keys (dedupe first). Three supported embedded sources:
     fallback for description and a supplement for salary, employment types,
     location/country, remote work and expiry even when another source supplied
     the description. Require `@type=JobPosting` and reject conflicting job keys.
+- Sometimes the viewjob request lands on "Sign In | Indeed Accounts" instead
+  (snapshot kind `detail_no_desc`): no description source exists, so the job
+  keeps its search snippet (`detail_status: unavailable`). November 2026: 4.6% of
+  new jobs on the old host, mostly in the evening. Not retried yet (AGENTS.md backlog).
 
 ## Extraction approach
 - Marker regex + `json.JSONDecoder().raw_decode(html, start)` — NOT
