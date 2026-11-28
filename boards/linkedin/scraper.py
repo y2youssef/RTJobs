@@ -62,6 +62,12 @@ logger = logging.getLogger(__name__)
 # URL paths that mean "not a signed-in session" (landing page or API redirect).
 _SIGNED_OUT_PATHS = ("/login", "/checkpoint", "/authwall", "/security-verification", "/uas/login")
 _CARD_URN = re.compile(r"^urn:li:fsd_jobPostingCard:\((\d+),")
+# LinkedIn's own message card in the job list (since 2026-11-20 09:24 Cairo, one
+# per window in 832 of 1987 runs Nov 20-25 and every run Nov 28): a JobCard whose
+# union is an InlineResultCard with only a description text (91 chars), no URN
+# and nothing included. paging.total counts it (2026-11-28: total 23 = 22 jobs +
+# this card), so it is left out of the count, not flagged as an unknown entry.
+_NOTICE_CARD = "inlineResultCard"
 # A job stays in the r3600 window for at least 60 minutes (the hour bucket)
 # and shows up 2-7 minutes after its listing time. A posting record that is
 # still failing 45 minutes after listing is saved from its card instead.
@@ -168,13 +174,15 @@ def _search_filters(url: str = LINKEDIN_SEARCH_URL) -> dict:
 
 
 def _parse_cards(body) -> dict:
-    """One job-cards page -> {"total", "ids", "unidentified", "outlines", "cards"}.
+    """One job-cards page -> {"total", "ids", "notices", "unidentified", "outlines", "cards"}.
 
     `ids` keep the response order. `cards` maps job id -> {"title",
     "company", "location", "listed_ms", "listed_at", "reposted"} for the
-    cards this decoration describes (any field may be missing). `outlines`
-    describe the first entries without a job ID (`_outline`, for the log).
-    Raises ApiShapeError when the page itself is not the shape we read.
+    cards this decoration describes (any field may be missing). `notices`
+    counts LinkedIn's own message cards in the list (no job; `total` counts
+    them). `outlines` describe the first other entries without a job ID
+    (`_outline`, for the log). Raises ApiShapeError when the page itself is
+    not the shape we read.
     """
     data = body.get("data") if isinstance(body, dict) else None
     if not isinstance(data, dict):
@@ -184,9 +192,12 @@ def _parse_cards(body) -> dict:
     if not isinstance(total, int) or not isinstance(elements, list):
         raise ApiShapeError("expected data.paging.total and data.elements; data has keys "
                             + ", ".join(sorted(map(str, data))[:12]))
-    ids, urns, odd = [], {}, []
+    ids, urns, odd, notices = [], {}, [], 0
     for element in elements:
         union = element.get("jobCardUnion") if isinstance(element, dict) else None
+        if isinstance(union, dict) and _NOTICE_CARD in union and "*jobPostingCard" not in union:
+            notices += 1
+            continue
         urn = union.get("*jobPostingCard") if isinstance(union, dict) else None
         match = _CARD_URN.match(urn if isinstance(urn, str) else "")
         if not match:
@@ -216,7 +227,8 @@ def _parse_cards(body) -> dict:
     for job_id, flag in reposted.items():
         if job_id in cards:
             cards[job_id]["reposted"] = flag
-    return {"total": total, "ids": ids, "unidentified": len(odd), "outlines": outlines, "cards": cards}
+    return {"total": total, "ids": ids, "notices": notices, "unidentified": len(odd), "outlines": outlines,
+            "cards": cards}
 
 
 def _job_from_posting(body, job_id: str, card: dict) -> tuple[dict | None, str]:
@@ -450,16 +462,18 @@ class LinkedInJobSpider(Spider):
         job removed meanwhile can hide one other job until the next run.
         `served` (cards per page) and `repeated` (IDs an earlier page already
         had) tell those apart from a job LinkedIn counts but never lists.
+        LinkedIn's total also counts its own message cards (`notices`), so
+        the jobs to collect are total - notices.
         """
         ids: list[str] = []
         cards: dict[str, dict] = {}
         served: list[int] = []
         repeated: list[str] = []
-        total, unidentified, calls, probe = None, 0, 0, None
+        total, notices, unidentified, calls, probe = None, 0, 0, 0, None
         size = int(self.api.get("page_size", 25))
-        with timing.stage("linkedin", "job_list", lambda: {"calls": calls, "total": total, "ids": len(ids),
-                                                            "served": served, "repeated": len(repeated),
-                                                            "probe": probe}):
+        with timing.stage("linkedin", "job_list", lambda: {"calls": calls, "total": total, "notices": notices,
+                                                            "ids": len(ids), "served": served,
+                                                            "repeated": len(repeated), "probe": probe}):
             for start in range(0, size * LINKEDIN_MAX_WINDOW_PAGES, size):
                 if calls:
                     await self._pause(0.3, 0.8)
@@ -483,6 +497,7 @@ class LinkedInJobSpider(Spider):
                                       f"Job list API changed: {exc}. Update api.cards_url in markup/linkedin/selectors.json.")
                     return None
                 total = parsed["total"] if total is None else total
+                notices += parsed["notices"]
                 unidentified += parsed["unidentified"]
                 for outline in parsed["outlines"]:
                     logger.info("[linkedin] Job-list entry without a job ID skipped (start=%s): %s", start, outline)
@@ -492,14 +507,15 @@ class LinkedInJobSpider(Spider):
                 for key in parsed["ids"]:
                     cards.setdefault(key, {}).update(parsed["cards"].get(key, {}))
                 ids += fresh
-                if not parsed["ids"] or len(ids) >= total:
+                if not parsed["ids"] or len(ids) >= total - notices:
                     break
-            if self._counted_ahead(total, ids, served, repeated):
+            jobs = max(total - notices, 0)
+            if self._counted_ahead(jobs, ids, served, repeated):
                 await self._pause(0.3, 0.8)
                 probe = await self._probe(page, ids, cards)
                 calls += 1
         self.health.check("search_structure", True)
-        self._check_window(ids, cards, total, unidentified, calls, served, repeated, probe)
+        self._check_window(ids, cards, jobs, unidentified, calls, served, repeated, probe)
         return ids, cards
 
     def _counted_ahead(self, total: int, ids: list[str], served: list[int], repeated: list[str]) -> bool:
