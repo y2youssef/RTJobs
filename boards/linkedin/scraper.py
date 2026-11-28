@@ -117,6 +117,49 @@ def _text(value) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+# A job-list entry without a job ID (the card_ids check) is logged as an
+# outline, so its new shape can be read from the log (since 2026-11-20 one entry
+# per window lacks `jobCardUnion.*jobPostingCard` while paging.total counts it).
+# The outline keeps keys, list sizes and URN/type strings; any other text is
+# reduced to its length, so job text never reaches the log.
+_OUTLINE_MAX_CHARS = 1500
+_OUTLINES_PER_PAGE = 2
+
+
+def _shape(value, depth: int = 0):
+    """A text-free outline of an API value: dict keys, the first list items,
+    URN/type strings as they are, every other value as its type."""
+    if isinstance(value, dict):
+        if depth >= 5:
+            return "{...}"
+        return {str(key): _shape(item, depth + 1) for key, item in list(value.items())[:25]}
+    if isinstance(value, list):
+        items = [_shape(item, depth + 1) for item in value[:3]]
+        return items + ([f"...+{len(value) - 3}"] if len(value) > 3 else [])
+    if isinstance(value, str):
+        return value[:160] if value.startswith(("urn:li:", "com.linkedin.")) else f"<str {len(value)}>"
+    return None if value is None else type(value).__name__
+
+
+def _urns(value) -> set[str]:
+    """Every URN string inside an API value."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return set().union(*map(_urns, value))
+    return {value} if isinstance(value, str) and value.startswith("urn:li:") else set()
+
+
+def _outline(element, included) -> str:
+    """One job-list entry without a job ID, plus the included entities it
+    points to, as a bounded one-line JSON outline for the log."""
+    refs = _urns(element)
+    related = [entity for entity in included if isinstance(entity, dict) and entity.get("entityUrn") in refs]
+    text = json.dumps({"element": _shape(element), "included": [_shape(entity) for entity in related[:3]]},
+                      ensure_ascii=False, separators=(",", ":"))
+    return text if len(text) <= _OUTLINE_MAX_CHARS else text[:_OUTLINE_MAX_CHARS] + "...(cut)"
+
+
 def _search_filters(url: str = LINKEDIN_SEARCH_URL) -> dict:
     """geoId/distance of the configured search page (one source of truth)."""
     query = parse_qs(urlsplit(url).query)
@@ -125,12 +168,13 @@ def _search_filters(url: str = LINKEDIN_SEARCH_URL) -> dict:
 
 
 def _parse_cards(body) -> dict:
-    """One job-cards page -> {"total", "ids", "unidentified", "cards"}.
+    """One job-cards page -> {"total", "ids", "unidentified", "outlines", "cards"}.
 
     `ids` keep the response order. `cards` maps job id -> {"title",
     "company", "location", "listed_ms", "listed_at", "reposted"} for the
-    cards this decoration describes (any field may be missing). Raises
-    ApiShapeError when the page itself is not the shape we read.
+    cards this decoration describes (any field may be missing). `outlines`
+    describe the first entries without a job ID (`_outline`, for the log).
+    Raises ApiShapeError when the page itself is not the shape we read.
     """
     data = body.get("data") if isinstance(body, dict) else None
     if not isinstance(data, dict):
@@ -140,19 +184,21 @@ def _parse_cards(body) -> dict:
     if not isinstance(total, int) or not isinstance(elements, list):
         raise ApiShapeError("expected data.paging.total and data.elements; data has keys "
                             + ", ".join(sorted(map(str, data))[:12]))
-    ids, urns, unidentified = [], {}, 0
+    ids, urns, odd = [], {}, []
     for element in elements:
         union = element.get("jobCardUnion") if isinstance(element, dict) else None
         urn = union.get("*jobPostingCard") if isinstance(union, dict) else None
-        match = _CARD_URN.match(urn or "")
+        match = _CARD_URN.match(urn if isinstance(urn, str) else "")
         if not match:
-            unidentified += 1
+            odd.append(element)
             continue
         ids.append(match.group(1))
         urns[urn] = match.group(1)
+    included = body.get("included") or []
+    outlines = [_outline(element, included) for element in odd[:_OUTLINES_PER_PAGE]]
     cards: dict[str, dict] = {}
     reposted: dict[str, bool] = {}
-    for entity in body.get("included") or []:
+    for entity in included:
         if not isinstance(entity, dict):
             continue
         urn = str(entity.get("entityUrn") or "")
@@ -170,7 +216,7 @@ def _parse_cards(body) -> dict:
     for job_id, flag in reposted.items():
         if job_id in cards:
             cards[job_id]["reposted"] = flag
-    return {"total": total, "ids": ids, "unidentified": unidentified, "cards": cards}
+    return {"total": total, "ids": ids, "unidentified": len(odd), "outlines": outlines, "cards": cards}
 
 
 def _job_from_posting(body, job_id: str, card: dict) -> tuple[dict | None, str]:
@@ -438,6 +484,8 @@ class LinkedInJobSpider(Spider):
                     return None
                 total = parsed["total"] if total is None else total
                 unidentified += parsed["unidentified"]
+                for outline in parsed["outlines"]:
+                    logger.info("[linkedin] Job-list entry without a job ID skipped (start=%s): %s", start, outline)
                 fresh = [key for key in parsed["ids"] if key not in cards]
                 served.append(len(parsed["ids"]))
                 repeated += [key for key in parsed["ids"] if key in cards]

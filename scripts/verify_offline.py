@@ -1254,7 +1254,7 @@ def verify_linkedin_api_parsing():
     body = linkedin_fixture("cards", listed_1=listed[0], listed_2=listed[1], listed_3=listed[2])
     window = li._parse_cards(body)
     assert window["total"] == 3 and window["ids"] == ["4400000001", "4400000002", "4400000003"]
-    assert not window["unidentified"]
+    assert not window["unidentified"] and not window["outlines"]
     first = window["cards"]["4400000001"]
     assert (first["title"], first["company"], first["location"]) == ("Data Analyst", "Example Analytics Co", "Cairo, Egypt (Hybrid)")
     assert first["listed_ms"] == listed[0] and first["listed_at"] == li._wall(listed[0]) and first["reposted"] is False
@@ -1270,6 +1270,26 @@ def verify_linkedin_api_parsing():
     for entity in timeless["included"]:
         entity.pop("footerItems", None)
     assert not any("listed_ms" in card for card in li._parse_cards(timeless)["cards"].values())
+    # An entry without a job ID is skipped and outlined for the log (since
+    # 2026-11-20 one per window): keys and URN/type strings, never job text.
+    odd = copy.deepcopy(body)
+    odd["data"]["elements"].append({"jobCardUnion": {"*jobPostingCardV2": "urn:li:fsd_jobPostingCard:4400000009"},
+                                    "note": "Secret job text"})
+    odd["included"].append({"entityUrn": "urn:li:fsd_jobPostingCard:4400000009",
+                            "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+                            "jobPostingTitle": {"text": "Hidden Title"},
+                            "footerItems": [{"type": "LISTED_DATE", "timeAt": listed[0]}]})
+    parsed = li._parse_cards(odd)
+    assert parsed["ids"] == window["ids"] and parsed["unidentified"] == 1 and len(parsed["outlines"]) == 1
+    outline = json.loads(parsed["outlines"][0])
+    assert outline["element"]["jobCardUnion"] == {"*jobPostingCardV2": "urn:li:fsd_jobPostingCard:4400000009"}
+    related = outline["included"][0]
+    assert related["$type"] == "com.linkedin.voyager.dash.jobs.JobPostingCard" and related["jobPostingTitle"] == {"text": "<str 12>"}
+    assert related["footerItems"] == [{"type": "<str 11>", "timeAt": "int"}] and outline["element"]["note"] == "<str 15>"
+    assert not any(word in parsed["outlines"][0] for word in ("Secret", "Hidden", "LISTED_DATE"))
+    huge = {"data": {"paging": {"total": 1}, "elements": [{f"k{i}": "urn:li:x:" + "9" * 200 for i in range(25)}]}}
+    cut = li._parse_cards(huge)["outlines"][0]
+    assert cut.endswith("...(cut)") and len(cut) <= li._OUTLINE_MAX_CHARS + 8
 
     original = minutes_ago_ms(9 * 24 * 60)
     posting = linkedin_fixture("posting", listed_1=listed[0], original_1=original)
@@ -1890,8 +1910,11 @@ def verify_browser_recovery():
         assert "26 of the 32" in spider.health.error and "pages served 25+1+0 cards, 0 repeated" in spider.health.error
         odd = cards_body(ids[:2])
         odd["data"]["elements"].append({"jobCardUnion": {"*jobPostingCard": "urn:li:fsd_promotedCard:1"}})
-        spider, _ = await run(LinkedInApiPage([(200, odd)]), known=ids)
+        with patch.object(li.logger, "info") as info:
+            spider, _ = await run(LinkedInApiPage([(200, odd)]), known=ids)
         assert not spider.health.checks["card_ids"]["good"]
+        assert any("without a job ID" in call.args[0] and "fsd_promotedCard:1" in call.args[-1]
+                   for call in info.call_args_list), info.call_args_list
 
         # Access: 401 or a redirect to sign-in = the board's login check (no
         # alert); 429 is never retried; a 5xx, a navigation race and a stale
