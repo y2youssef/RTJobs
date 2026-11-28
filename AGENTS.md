@@ -229,6 +229,14 @@ description, link, extra(dict), scraped_at`.
        never 5+, and every 4 (busy hours, healed next run) alerted. A per-run
        verdict deferred until later runs show the counted jobs (listed_ms) was
        considered and declined for now (state across runs; user, 2026-10-26).
+       Since 2026-11-20 the list can also carry LinkedIn's own message card: a
+       JobCard whose `jobCardUnion` is `inlineResultCard` (InlineResultCard, a
+       description text only, no URN, nothing included), and `paging.total`
+       counts it. It is a `notice`, not a job: the window is complete at
+       total - notices (before 2026-11-28 it failed `card_ids` in 832 of 1987 runs and
+       cost an empty page 2 + a relevance probe per run). Any other entry
+       without a job ID still fails `card_ids` and is logged as a text-free
+       outline (`_outline`): read its shape from scraper-linkedin.log.
     b. Record per NEW id: `/voyager/api/jobs/jobPostings/<id>?decorationId=
        com.linkedin.voyager.deco.jobs.web.shared.WebFullJobPosting-65`: title,
        description.text, listedAt/originalListedAt, jobState, formattedLocation,

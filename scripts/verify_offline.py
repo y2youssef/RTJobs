@@ -70,6 +70,19 @@ def linkedin_fixture(name: str, **times) -> dict:
     return json.loads(text)
 
 
+def linkedin_notice_card() -> dict:
+    """LinkedIn's own message card in the job list, in the shape the outline log
+    recorded on 2026-11-28 (the real text is not logged; placeholder here)."""
+    text = {"text": "A note from LinkedIn about these results",
+            "$recipeTypes": ["com.linkedin.voyager.dash.deco.common.text.TextViewModelV2"],
+            "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"}
+    return {"$recipeTypes": ["com.linkedin.deco.recipe.anonymous.Anon1746725675"],
+            "jobCardUnion": {"inlineResultCard": {"description": text,
+                                                  "$recipeTypes": ["com.linkedin.deco.recipe.anonymous.Anon1515523400"],
+                                                  "$type": "com.linkedin.voyager.dash.jobs.InlineResultCard"}},
+            "$type": "com.linkedin.voyager.dash.jobs.JobCard"}
+
+
 def minutes_ago_ms(minutes: float) -> int:
     return int((time.time() - minutes * 60) * 1000)
 
@@ -1254,7 +1267,7 @@ def verify_linkedin_api_parsing():
     body = linkedin_fixture("cards", listed_1=listed[0], listed_2=listed[1], listed_3=listed[2])
     window = li._parse_cards(body)
     assert window["total"] == 3 and window["ids"] == ["4400000001", "4400000002", "4400000003"]
-    assert not window["unidentified"] and not window["outlines"]
+    assert not window["notices"] and not window["unidentified"] and not window["outlines"]
     first = window["cards"]["4400000001"]
     assert (first["title"], first["company"], first["location"]) == ("Data Analyst", "Example Analytics Co", "Cairo, Egypt (Hybrid)")
     assert first["listed_ms"] == listed[0] and first["listed_at"] == li._wall(listed[0]) and first["reposted"] is False
@@ -1290,6 +1303,13 @@ def verify_linkedin_api_parsing():
     huge = {"data": {"paging": {"total": 1}, "elements": [{f"k{i}": "urn:li:x:" + "9" * 200 for i in range(25)}]}}
     cut = li._parse_cards(huge)["outlines"][0]
     assert cut.endswith("...(cut)") and len(cut) <= li._OUTLINE_MAX_CHARS + 8
+    # LinkedIn's own message card (InlineResultCard): no job and not an unknown
+    # entry either; counted as a notice (paging.total includes it).
+    noticed = copy.deepcopy(body)
+    noticed["data"]["elements"].insert(1, linkedin_notice_card())
+    parsed = li._parse_cards(noticed)
+    assert parsed["ids"] == window["ids"] and parsed["notices"] == 1
+    assert not parsed["unidentified"] and not parsed["outlines"] and set(parsed["cards"]) == set(window["cards"])
 
     original = minutes_ago_ms(9 * 24 * 60)
     posting = linkedin_fixture("posting", listed_1=listed[0], original_1=original)
@@ -1915,6 +1935,20 @@ def verify_browser_recovery():
         assert not spider.health.checks["card_ids"]["good"]
         assert any("without a job ID" in call.args[0] and "fsd_promotedCard:1" in call.args[-1]
                    for call in info.call_args_list), info.call_args_list
+        # LinkedIn's message card counts in paging.total (2026-11-28: total 23 =
+        # 22 jobs + the card): total - notices jobs is a complete window, so one
+        # call, no empty page 2, no relevance probe, and no alert.
+        noticed = cards_body(ids[:22], total=23)
+        noticed["data"]["elements"].insert(3, linkedin_notice_card())
+        page = LinkedInApiPage([(200, noticed)])
+        spider, _ = await run(page, known=ids)
+        assert spider.health.status == "ok" and len(page.calls) == 1, (spider.health.error, page.calls)
+        assert spider.health.checks["card_ids"]["good"] and spider.health.checks["window_complete"]["good"]
+        noticed = cards_body(ids[:24], total=30)
+        noticed["data"]["elements"].insert(0, linkedin_notice_card())
+        page = LinkedInApiPage([(200, noticed), (200, cards_body(ids[24:29], total=30))])
+        spider, _ = await run(page, known=ids)
+        assert spider.health.status == "ok" and len(page.calls) == 2, (spider.health.error, page.calls)
 
         # Access: 401 or a redirect to sign-in = the board's login check (no
         # alert); 429 is never retried; a 5xx, a navigation race and a stale
