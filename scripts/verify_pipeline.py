@@ -328,7 +328,7 @@ def main():
             for job_id in ids:
                 db.finish_enrichment(job_id, client.fallback(job_id), 'migration'+str(job_id), 'model', client.version, fallback=True)
                 db.set_destination(job_id, '-100123')
-            db.mark_notified(ids[1]); db.init_db()
+            db.mark_notified(ids[1]); db.init_db(force=True)  # the next release's first start
             with db.get_db() as conn:
                 rows = conn.execute('SELECT j.notified,j.destination_chat_id,e.state FROM jobs j JOIN job_enrichments e ON e.job_id=j.id WHERE j.id IN (?,?) ORDER BY j.id', ids).fetchall()
                 assert tuple(rows[0]) == (0, None, 'pending')

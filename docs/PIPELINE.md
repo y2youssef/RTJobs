@@ -93,6 +93,17 @@ also handle scheduled retries. They do not add a normal dispatch delay.
   Alerts render times in local time.
 - Existing delivered jobs retain their acknowledgements. Only undelivered
   current-schema operational fallbacks are restored to pending on migration.
+- Database lock waits (2026-12-06). One process writes at a time; the others
+  wait up to `DB_BUSY_TIMEOUT_SECONDS` (300 s; it was 30 s). Nothing routine
+  holds the write lock for long: the schema step (`db.init_db`, which scans
+  tables) runs in full only on the first start after `core/db.py` changes; every
+  other start only reads its stored fingerprint. If a wait still runs out, the
+  heartbeat is skipped, a sent job's "sent" mark keeps retrying (a crash there
+  would post the job twice), and each worker retries on its next round instead
+  of crashing. Any other database error still stops the worker. Each
+  long-running worker keeps one idle connection open (`db.kept_open()`), so
+  SQLite keeps its write-ahead log instead of deleting and recreating it with a
+  full checkpoint every time the last connection closes.
 
 ## Local monitoring
 

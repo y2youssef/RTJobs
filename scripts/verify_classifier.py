@@ -77,7 +77,7 @@ def verify_classifier(client, channels):
         row = conn.execute("SELECT id FROM jobs WHERE source='test' AND external_id='legacy-industry'").fetchone()
         old_id = row[0]
         conn.execute("UPDATE job_enrichments SET state='ready',result_json=?,schema_version='' WHERE job_id=?", (json.dumps({'classification':{'industry':'technology_it_telecommunications'}}),old_id))
-    db.init_db()
+    db.init_db(force=True)  # the next release's first start
     with db.get_db() as conn:
         assert conn.execute('SELECT state FROM job_enrichments WHERE job_id=?',(old_id,)).fetchone()[0] == 'obsolete'
         assert conn.execute('SELECT description FROM jobs WHERE id=?',(old_id,)).fetchone()[0] == 'Original raw evidence'

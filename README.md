@@ -67,6 +67,7 @@ HEALTHCHECK_URL=              # optional external heartbeat sent by monitor only
 SCRAPE_INTERVAL_MINUTES=3     # must divide 60
 BOARDS_PARALLEL=true          # boards run concurrently inside one cycle
 BOARD_TIME_BUDGET_SECONDS=300 # per board, excluding waits for you (2FA / emailed code)
+DB_BUSY_TIMEOUT_SECONDS=300   # a write waits this long for another process's lock (was 30)
 LINKEDIN_ENABLED=true
 WUZZUF_ENABLED=true
 INDEED_ENABLED=false          # see INDEED.md

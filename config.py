@@ -20,6 +20,12 @@ DATA_DIR = os.environ.get("DATA_DIR", ".")
 MARKUP_DIR = os.environ.get("MARKUP_DIR", os.path.join(DATA_DIR, "markup"))
 
 DB_PATH = os.path.join(DATA_DIR, "rtjobs.db")
+# How long a write waits for another process's write lock before failing
+# (sqlite3 busy timeout). It was 30 s until 2026-12-06: on the PC's busy hard
+# disk the cycle's startup step held the lock 30-60 s, and the workers crashed
+# on "database is locked" (20 restarts in 9 hours). Waiting is always better
+# than crashing; holds are short since then (core/db.init_db).
+DB_BUSY_TIMEOUT_SECONDS = float(os.environ.get("DB_BUSY_TIMEOUT_SECONDS", "300"))
 
 # ---------------------------------------------------------------------------
 # Browser

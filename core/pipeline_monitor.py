@@ -11,6 +11,7 @@ import json
 import logging
 from pathlib import Path
 import signal
+import sqlite3
 import threading
 
 import requests
@@ -73,7 +74,13 @@ def collect_checks(now=None, started_at=None):
                 # Runs that "work" but find nothing new: an API/filter change
                 # can look healthy to every parser check (an empty window is valid).
                 since = (now - timedelta(hours=quiet_hours)).strftime(clock.FORMAT)
-                newest = conn.execute('SELECT MAX(scraped_at) FROM jobs WHERE source=?', (board,)).fetchone()[0]
+                # The board's newest row (MAX(id) from the covering source index), then that one
+                # row. MAX(scraped_at) read every job's row: scraped_at sits after the description,
+                # in overflow pages (the monitor read 8.6 GB in 9 h on 2026-12-06, on the PC's busy
+                # hard disk; ORDER BY id DESC LIMIT 1 is no better: it sorts after reading the rows).
+                newest = conn.execute('SELECT scraped_at FROM jobs WHERE id=(SELECT MAX(id) FROM jobs WHERE source=?)',
+                                      (board,)).fetchone()
+                newest = newest[0] if newest else None
                 ok_runs = conn.execute("SELECT COUNT(*) FROM runs WHERE source=? AND status='ok' AND started_at>=?",
                                        (board, since)).fetchone()[0]
                 expected = quiet_hours * 60 / config.SCRAPE_INTERVAL_MINUTES
@@ -225,13 +232,20 @@ def main():
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_: stop.set())
         try:
-            while not stop.is_set():
-                db.touch_worker('monitor', 'checking')
-                checks = monitor_once(started_at=started_at)
-                logger.info('Pipeline checks failing=%s', ','.join(name for name, (bad, _) in checks.items() if bad) or 'none')
-                if args.once:
-                    break
-                stop.wait(config.PIPELINE_MONITOR_INTERVAL_SECONDS)
+            with db.kept_open():
+                while not stop.is_set():
+                    try:
+                        db.touch_worker('monitor', 'checking')
+                        checks = monitor_once(started_at=started_at)
+                        logger.info('Pipeline checks failing=%s', ','.join(name for name, (bad, _) in checks.items() if bad) or 'none')
+                    except sqlite3.OperationalError as exc:
+                        # A lock wait past the busy timeout skips this round (it crashed the monitor until 2026-12-06).
+                        if not db.is_lock_error(exc):
+                            raise
+                        logger.warning('Database busy (%s); checks retry next round', exc)
+                    if args.once:
+                        break
+                    stop.wait(config.PIPELINE_MONITOR_INTERVAL_SECONDS)
         finally:
             db.touch_worker('monitor', 'stopped')
     return 0
