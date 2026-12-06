@@ -481,3 +481,46 @@ still failed `card_ids` in both (the known "already degraded" case). `aaa4e1c`
 151.0.7922.108), switched about 19:25, LinkedIn ok from the first cycle. Image
 `rtjobs-scraper:production-aaa4e1c-20261128-1922`; rollback target
 `rtjobs-scraper:rollback-20261128-1922` (= afc7341). Schema unchanged.
+
+## 2026-12-06 03:57 Cairo: Indeed sign-in code read from the mailbox (`ec823a7`)
+
+`57e7bb8` (branch `indeed/code-relay`): when Indeed asks for a code, the run
+reads it from the receiving Gmail through an Apps Script relay
+(`scripts/indeed_code_relay/`, INDEED.md "Automatic sign-in code"); Telegram
+stays the fallback. `ec823a7` on top: the offline suite's stuck-board timing
+check allows a slow disk.
+
+Why that night: Indeed was logged out by its bot check from 01:32 (codes at
+01:32, 02:17, 02:59, 03:39 Cairo, nobody awake). The relay was deployed by the
+user at 03:3x and returned production's own 03:39 code 13 s after it arrived.
+`INDEED_CODE_RELAY_URL` / `INDEED_CODE_RELAY_SECRET` were copied from the
+laptop's `.env` to the PC's over SSH (values never printed) BEFORE the deploy:
+the containers read `.env` only when they are created.
+
+`scripts/deploy.sh` on the PC, three runs:
+- 03:45 `57e7bb8`: gate failed `assert Slow(None).run() == 0 and elapsed < 1.8`
+  (the stuck-board budget test; the run's own SQLite writes took over 0.8 s on
+  the HDD). Production untouched. Fixed in `ec823a7` (sleep 5 s, stopped < 4 s).
+- 03:50 `ec823a7`: gate failed `verify_person_wait` (`names.count("indeed") == 2`:
+  real child processes on a 2 s grid; the waiting board finished just after a
+  tick on the busy disk and started again). Timing only, untouched by this
+  change. Production untouched.
+- 03:52 `ec823a7`: gate passed (47 checks, scrapling contract, Chrome
+  151.0.7922.108), switched 03:55:42, verified 03:57:37 (LinkedIn, NaukriGulf,
+  Wuzzuf ok/ok; Indeed unverified: its login cooldown was already running).
+  Image `rtjobs-scraper:production-ec823a7-20261206-0352`; rollback target
+  `rtjobs-scraper:rollback-20261206-0352` (= aaa4e1c). Schema unchanged.
+
+First automatic sign-in: 04:23:05 logged out (`bot-detection-anonymous`),
+04:23:13 code requested, 04:23:22 code from the relay (9 s), 04:23:40 session
+active; no Telegram prompt. Indeed `ok` every cycle after.
+
+Seen the same night (not caused by this deploy): the PC's disk was far busier
+than on 2026-11-28 (WSL io pressure "full" ~33% over 5 min vs ~17%; another
+project's five containers have run there since 2026-12-04), the gate's timing
+tests got flaky, and the workers crash-restart on `sqlite3.OperationalError:
+database is locked` in small state writes (lock held > the 30 s timeout): the
+old containers had 17 (delivery), 17 (enrichment), 9 (monitor) restarts since
+2026-11-28; the new ones 2, 1, 0 in their first 22 minutes. Docker restarts
+them in ~10 s and the queue is in SQLite, so no job should be lost; which
+writer holds the lock that long is not known yet (AGENTS.md Backlog).

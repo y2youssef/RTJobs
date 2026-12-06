@@ -574,6 +574,14 @@ port and logins disabled — never the production profile directly.
   evenings; the PC's first evening: 7 of 26. Watch the rate; a fix belongs in
   how the board treats that page (retry it later / run the login check), not
   in the host.
+- Workers crash on `sqlite3.OperationalError: database is locked` (a state
+  write waited past the 30 s timeout, `core/db.py` connect) and Docker restarts
+  them: 17/17/9 restarts (delivery/enrichment/monitor) 2026-11-28 to 12-06 on
+  the PC's HDD, worse while another project's containers and deploy builds load
+  the disk. No job should be lost (SQLite queue), but each crash delays. Find
+  the writer that holds the lock > 30 s; consider retrying the state write
+  instead of crashing. The gate's real-time tests (`Slow` budget check,
+  `verify_person_wait`) also flaked on that disk (2026-12-06).
 - pytest suite (+ CI later if more agents/people push): promote scripts/verify_*.py into `tests/`.
 - DECIDED (user, 2026-10-09): no page 2 / saturation catch-up. More than 25
   new LinkedIn jobs inside one 3-minute interval is not expected (steady state:
@@ -734,6 +742,13 @@ port and logins disabled — never the production profile directly.
   `production-aaa4e1c-20261128-1922`, rollback `rollback-20261128-1922` =
   afc7341): LinkedIn's inline message card is a notice, not a job (Gotchas #13a);
   LinkedIn ok since.
+
+- 2026-12-06 03:57 Cairo: main `ec823a7` deployed (image
+  `production-ec823a7-20261206-0352`, rollback `rollback-20261206-0352` = aaa4e1c):
+  Indeed's emailed code is read from the mailbox through the Apps Script relay
+  (INDEED.md "Automatic sign-in code"); first automatic sign-in 04:23 (35 s, no
+  prompt). Two earlier gate runs failed on timing tests on the busy HDD. See
+  docs/DEPLOYMENT.md.
 
 ## Immediate queue notifications
 - After committing a complete scrape cycle, notify `enrichment`; after committing
