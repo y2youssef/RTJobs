@@ -576,6 +576,13 @@ port and logins disabled — never the production profile directly.
   in the host.
 - The gate's real-time tests (`Slow` budget check, `verify_person_wait`) flaked
   on the PC's busy HDD (2026-12-06); `Slow` was loosened, person_wait not yet.
+- After `2c4a132` single small commits still hold the write lock up to ~6 s
+  (boards) and 25 s (monitor, once) while the disk flushes (synchronous=FULL:
+  one fsync per commit). The monitor commits each of its ~20 checks separately
+  every minute (`report_checks`), even unchanged ones: one transaction per
+  round would cut ~20 fsyncs/min. `synchronous=NORMAL` (no fsync per commit in
+  WAL; the last commits can roll back on power loss, no corruption) is the
+  user's call.
 - The PC's disk is shared with the user's other projects (upwork-scraper read
   95 GB, fbscraper-telegram 49 GB by 2026-12-06; io pressure "full" 35-75%).
   Everything on the PC runs slower for it. Moving `rtjobs.db` to the SSD or
@@ -747,8 +754,12 @@ port and logins disabled — never the production profile directly.
   (INDEED.md "Automatic sign-in code"); first automatic sign-in 04:23 (35 s, no
   prompt). Two earlier gate runs failed on timing tests on the busy HDD. See
   docs/DEPLOYMENT.md.
+- 2026-12-06 13:47 Cairo: main `2c4a132` deployed (image
+  `production-2c4a132-20261206-1341`, rollback `rollback-20261206-1341` = ec823a7):
+  database lock waits never crash a worker (section below). Gate and both
+  watched cycles passed on the first run.
 
-## Database lock waits (2026-12-06, branch `reliability/db-lock-waits`)
+## Database lock waits (2026-12-06, `6153060`, live 13:47 Cairo)
 - Symptom: workers crashed on `sqlite3.OperationalError: database is locked` and
   Docker restarted them (17/17/9 delivery/enrichment/monitor 2026-11-28 to 12-06,
   then 10/8/2 in the 9 h after the 03:57 deploy). Every crash was the heartbeat

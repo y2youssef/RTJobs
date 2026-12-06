@@ -524,3 +524,31 @@ old containers had 17 (delivery), 17 (enrichment), 9 (monitor) restarts since
 2026-11-28; the new ones 2, 1, 0 in their first 22 minutes. Docker restarts
 them in ~10 s and the queue is in SQLite, so no job should be lost; which
 writer holds the lock that long is not known yet (AGENTS.md Backlog).
+
+## 2026-12-06 13:47 Cairo: database lock waits never crash a worker (`2c4a132`)
+
+`6153060` (branch `reliability/db-lock-waits`; AGENTS.md "Database lock waits").
+Why: after the 03:57 deploy the workers had crashed on `sqlite3.OperationalError:
+database is locked` 20 times in 9 hours (delivery 11, enrichment 9 by 13:01).
+A read-only `/proc/locks` watcher on the PC showed the cause: every 3-minute
+cycle's `init_db` held SQLite's write lock 12-44 s (41.6 s at 12:45, 43.5 s at
+13:00) on the busy hard disk, past the heartbeat's 30 s busy timeout. Not the
+internet: no network-error run within 10 minutes of any crash.
+
+`scripts/deploy.sh` on the PC, first run: gate passed (49 checks, scrapling
+contract, Chrome 151.0.7922.108), switched 13:47:12, verified 13:48:28 (all
+four boards ok/ok). Image `rtjobs-scraper:production-2c4a132-20261206-1341`;
+rollback target `rtjobs-scraper:rollback-20261206-1341` (= ec823a7). Schema
+unchanged (one new `pipeline_state` row, `schema`, which older images ignore).
+The full schema step ran once at 13:47:24 as the new containers started and
+stored the code's fingerprint; the 13:48 cycle started in the same second as
+its tick.
+
+Verified with the same lock watcher, 62 min before vs 18 min after the switch:
+the cycle start's longest write-lock hold 43.5 s -> 1.3 s; the write-ahead log
+kept one index file (`rtjobs.db-shm` inode 90150) the whole time instead of
+being recreated 32 times in 37 min; 0 worker restarts, 0 lock errors. Board
+writes still hold the lock up to ~6 s and the monitor once 24.9 s (11:51Z):
+single small commits waiting on the disk's flush, harmless now (300 s wait).
+The monitor writes each of its ~20 checks in its own transaction every minute
+(AGENTS.md Backlog).
