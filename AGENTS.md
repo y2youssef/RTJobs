@@ -275,7 +275,10 @@ anonymous sessions 403-redirect to `/account/login?...&from=bot-detection-anonym
 so the board signs in by email code — run drives the form, user replies/DMs
 the 6-digit code to the bot, getUpdates long-poll consumes it; session
 persists in the `indeed_profile` volume, re-login only on expiry with a
-30-min cooldown. See INDEED.md "Login"), `HEADLESS`,
+30-min cooldown. See INDEED.md "Login". Since 2026-12 the code is read first
+from the mailbox through an Apps Script relay, `INDEED_CODE_RELAY_URL` +
+`INDEED_CODE_RELAY_SECRET` (both private, .env only; Telegram is the fallback;
+INDEED.md "Automatic sign-in code")), `HEADLESS`,
 `DATA_DIR`, `MARKUP_DIR`, `CHROME_DEBUG_PORT=9222`,
 `CHECKPOINT_WAIT_SECONDS`, `MAX_LOGIN_RETRIES`, `WUZZUF_SEARCH_URL`,
 `*_PROFILE_DIR`, `TZ` (compose: `${TZ:-Africa/Cairo}`), `NAUKRIGULF_ENABLED`

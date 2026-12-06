@@ -1,0 +1,17 @@
+{
+  "timeZone": "Africa/Cairo",
+  "runtimeVersion": "V8",
+  "exceptionLogging": "STACKDRIVER",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/gmail.readonly"
+  ],
+  "dependencies": {
+    "enabledAdvancedServices": [
+      {"userSymbol": "Gmail", "serviceId": "gmail", "version": "v1"}
+    ]
+  },
+  "webapp": {
+    "executeAs": "USER_DEPLOYING",
+    "access": "ANYONE_ANONYMOUS"
+  }
+}

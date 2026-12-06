@@ -1,10 +1,15 @@
-"""Indeed login flow: email -> Continue -> emailed code (via Telegram) -> verify.
+"""Indeed login flow: email -> Continue -> emailed code -> verify.
 
 Indeed is login-gated: anonymous sessions 403-redirect to
 /account/login?branding=login-required&from=bot-detection-anonymous, and the
 Cloudflare turnstile alone no longer gets a session through. This account
 signs in with an emailed 6-digit code ("Sign in with a code instead" — no
 password, no Google session in automation).
+
+Automatic first (2026-12): when the mailbox relay is configured
+(code_relay.py, scripts/indeed_code_relay/), the run reads the code it just
+requested straight from the mailbox, no person involved. Only when that is not
+configured, fails or finds nothing in time does the Telegram path below run.
 
 Telegram-assisted: when logged out, the run emails itself a fresh code by
 driving the form, alerts the failure channel with a prompt (ForceReply where
@@ -28,7 +33,8 @@ from config import (
     INDEED_LOGIN_URL,
     TELEGRAM_FAILURE_CHAT_ID,
 )
-from core import board_budget, db, markup, telegram
+from boards.indeed import code_relay
+from core import board_budget, db, markup, telegram, timing
 from core.human import human_wait, type_delay
 from core.telegram import notify_failure
 
@@ -197,10 +203,33 @@ def mark_logged_out() -> None:
     )
 
 
-def _alert_for_code(reason: str = "") -> tuple[int, int | None]:
+def _obtain_code(page, code_sel: str, requested_ms: int, reason: str) -> str:
+    """The emailed code: from the mailbox relay when it is configured
+    (code_relay, no person needed), else, or when it finds nothing in time,
+    from the user on Telegram as before. The relay's failure reason goes into
+    the Telegram prompt."""
+    def field_present() -> bool:
+        try:
+            return page.locator(code_sel).first.count() > 0
+        except Exception:
+            return True  # can't tell: keep waiting, the deadline still applies
+
+    started = time.monotonic()
+    code, relay_note = code_relay.wait_for_code(requested_ms, field_present)
+    if code_relay.enabled():
+        timing.record("indeed", "login_code_relay", time.monotonic() - started,
+                      {"found": bool(code), "reason": relay_note})
+    if code:
+        return code
+    window, msg_id = _alert_for_code(reason, relay_note)
+    return _wait_for_code(page, code_sel, window, msg_id)
+
+
+def _alert_for_code(reason: str = "", relay_note: str = "") -> tuple[int, int | None]:
     """Open the code window and prompt the user. Returns (window, msg_id).
     `reason` is the redirect's `from=` value: a bot check says so instead of
-    claiming the session expired."""
+    claiming the session expired. `relay_note` says why the automatic code
+    (mailbox relay) did not arrive."""
     window = telegram.latest_update_id()
     db.set_state(WINDOW_KEY, window)
     db.set_state(AWAITING_KEY, "1")
@@ -224,7 +253,8 @@ def _alert_for_code(reason: str = "") -> tuple[int, int | None]:
         head
         + f"A sign-in code was emailed to {INDEED_EMAIL}. Reply HERE with"
         f" the 6-digit code (or DM it to {dm}) within ~{wait_min}"
-        " minutes — I'm holding the browser open." + note,
+        " minutes — I'm holding the browser open." + note
+        + (f"\n\nAutomatic code: {relay_note}." if relay_note else ""),
     )
     db.set_state(ALERT_MSG_KEY, msg_id or 0)
     logger.info(f"[indeed-login] Code prompt sent (msg {msg_id}, window {window}).")
@@ -424,6 +454,7 @@ def _do_login(page, selectors: dict, reason: str = "") -> bool:
             )
             return False
         logger.info("[indeed-login] Requesting emailed code...")
+        requested_ms = int(time.time() * 1000)  # the relay only takes codes mailed after this
         page.locator(sel["code_fallback"]).first.click()
     except Exception as e:
         logger.warning(f"[indeed-login] Code-fallback click failed: {e}")
@@ -442,9 +473,8 @@ def _do_login(page, selectors: dict, reason: str = "") -> bool:
         )
         return False
 
-    window, msg_id = _alert_for_code(reason)
-    with board_budget.paused():  # waiting for a person, not the site
-        code = _wait_for_code(page, sel["code_input"], window, msg_id)
+    with board_budget.paused():  # waiting for the email or a person, not the site
+        code = _obtain_code(page, sel["code_input"], requested_ms, reason)
     if not code:
         notify_failure(
             "Indeed login code missing",
