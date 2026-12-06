@@ -83,6 +83,50 @@ https://eg.indeed.com/jobs?q=&l=مصر&radius=100&sort=date&vjk=992741b34fe51afd
     (`logged_out`/`blocked`) instead of grinding turnstiles; the board
     alerts once per episode (see `mark_logged_out` / `mark_blocked_page`).
 
+## Automatic sign-in code (mailbox relay, 2026-12)
+- Why: every logout needed a person to read the email and reply on Telegram.
+  Oct 10-26 there were 6 episodes; the night ones lasted 7-9 h (one prompt
+  every ~42 min, Indeed down meanwhile). The night of 2026-12-05/06 sent codes
+  at 01:32, 02:17 and 02:59 Cairo with nobody awake.
+- How: `scripts/indeed_code_relay/` is a Google Apps Script web app that runs
+  inside the Gmail account receiving the codes. `boards/indeed/code_relay.py`
+  POSTs `{"secret", "since"}` (since = the moment the run clicked "Sign in with
+  a code instead") every 5 s for up to `INDEED_CODE_RELAY_WAIT_SECONDS` (120);
+  the relay answers ONLY the 6-digit code of the newest genuine sign-in email
+  received after `since`. The run types it in; no Telegram prompt. When the
+  relay is unset, refuses, errors 3 times or finds nothing in time, the
+  Telegram prompt goes out as before and says why ("Automatic code: ...").
+  Each relay wait is a `login_code_relay` latency row (`found`, `reason`). The
+  wait sits inside `board_budget.paused()` like the Telegram wait, so the cycle
+  closes without Indeed and the next cycle scrapes it (person-wait rules).
+- The email (seen 2026-12-06): From `Indeed <login@indeed.com>`, Subject
+  `Sign in to Indeed with code: 123456`, body `Your Indeed code is 123456.`,
+  DKIM selector `otp`, sent via SendGrid (em724.indeed.com).
+- Relay rules (Code.gs; offline checks in scripts/verify_offline.py
+  `verify_indeed_code_relay`): read-only Gmail scope (appsscript.json); only
+  `login@indeed.com` with DMARC pass for indeed.com in the TOP
+  Authentication-Results header (Gmail's own; forged copies below are
+  ignored); only Indeed's exact subject/body wording (job alerts carry 6-digit
+  salaries); only mail received after `since` - 2 min (clock skew) and at most
+  15 min old; secret in Script Properties, compared in constant time; POST
+  only; wrong secret = `{"ok": false}` with no detail; nothing logged.
+- Setup (owner, at script.google.com in the receiving Gmail): new project;
+  Project Settings -> show appsscript.json; paste Code.gs + appsscript.json;
+  run `setup` (grants read-only Gmail, prints the secret ONCE: never paste it
+  anywhere but .env); `debugLatest` shows the newest sign-in emails with every
+  digit and address masked; Deploy -> New deployment -> Web app, Execute as Me,
+  access Anyone. Put the Web app URL and the secret in the production `.env`.
+  After editing Code.gs: Deploy -> Manage deployments -> edit -> New version
+  (the URL stays). `scripts/check_code_relay.py [minutes]` tests it without
+  printing the URL, secret or code (and checks a wrong secret is refused).
+- Kill switches: change `RELAY_SECRET` in Script Properties, archive the
+  deployment, or revoke the script under Google Account -> Security ->
+  Third-party access. Any of them = codes via Telegram again.
+- Risk accepted (user, 2026-12-06): whoever holds the URL + secret can read
+  Indeed sign-in codes (= the Indeed account, not the mailbox). Both live only
+  in `.env` on the production host, which already holds the signed-in Indeed
+  profile.
+
 ## Data sources in HTML
 
 ### 1. Search page — job cards blob

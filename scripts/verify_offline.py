@@ -671,6 +671,7 @@ def verify(directory):
     verify_person_wait()
     verify_browser_launch()
     verify_reposts()
+    verify_indeed_code_relay()
     verify_direct_search()
     verify_cloudflare_fast_path()
     verify_clean_quit()
@@ -792,6 +793,76 @@ def verify_reposts():
     next_at = indeed_login._next_attempt()
     assert len(next_at) == 5 and next_at[2] == ":" and next_at.replace(":", "").isdigit(), next_at
     print("PASS reposts: fresh listing of a known ID recorded, re-sent after the cooldown (classified first), tagged; all boards report listing times")
+
+
+def verify_indeed_code_relay():
+    """Automatic Indeed code via the mailbox relay: used first, Telegram only as
+    the fallback (with the relay's reason in the prompt); a refusal stops at once."""
+    from boards.indeed import code_relay
+    from boards.indeed import login as indeed_login
+
+    class Resp:
+        def __init__(self, body=None, status=200):
+            self.status_code, self._body = status, body
+
+        def json(self):
+            if self._body is None:
+                raise ValueError("not JSON")
+            return self._body
+
+    post = "boards.indeed.code_relay.requests.post"
+    # Not configured: no call at all, and the login goes straight to Telegram.
+    with patch.object(code_relay, "INDEED_CODE_RELAY_URL", ""), \
+            patch(post, side_effect=AssertionError("no relay call when unconfigured")):
+        assert not code_relay.enabled() and code_relay.wait_for_code(1000) == ("", "")
+    with patch.object(code_relay, "INDEED_CODE_RELAY_URL", "https://relay.invalid/exec"), \
+            patch.object(code_relay, "INDEED_CODE_RELAY_SECRET", "s" * 64), \
+            patch.object(code_relay, "INDEED_CODE_RELAY_WAIT_SECONDS", 30), \
+            patch.object(code_relay, "_POLL_SECONDS", 0):
+        with patch(post, side_effect=[Resp({"ok": True, "code": None}),
+                                      Resp({"ok": True, "code": "123456", "received": 1})]) as call:
+            assert code_relay.wait_for_code(1000) == ("123456", "")
+            assert call.call_args.kwargs["json"] == {"secret": "s" * 64, "since": 1000}
+        with patch(post, return_value=Resp({"ok": False})) as call:  # wrong secret: no retries
+            code, why = code_relay.wait_for_code(1000)
+            assert code == "" and "refused" in why and call.call_count == 1, (why, call.call_count)
+        with patch(post, return_value=Resp(None)):  # a Google sign-in page instead of JSON
+            assert "not JSON" in code_relay.wait_for_code(1000)[1]
+        with patch(post, return_value=Resp({"ok": True, "code": "12345"})):
+            assert "unexpected" in code_relay.wait_for_code(1000)[1]
+        with patch(post, side_effect=code_relay.requests.ConnectionError("down")) as call:
+            code, why = code_relay.wait_for_code(1000)
+            assert code == "" and "ConnectionError" in why and call.call_count == 3, (why, call.call_count)
+        with patch(post, return_value=Resp({"ok": True, "code": None})), \
+                patch.object(code_relay, "INDEED_CODE_RELAY_WAIT_SECONDS", 0):
+            assert code_relay.wait_for_code(1000)[1] == "no code email reached the mailbox relay within 0s"
+        assert code_relay.wait_for_code(1000, still_waiting=lambda: False) == ("", "the code field vanished")
+
+        page = MagicMock()
+        with patch.object(code_relay, "wait_for_code", return_value=("654321", "")), \
+                patch.object(indeed_login, "_alert_for_code",
+                             side_effect=AssertionError("no Telegram prompt when the relay found the code")):
+            assert indeed_login._obtain_code(page, "#code", 1000, "bot-detection-anonymous") == "654321"
+        miss = "the mailbox relay failed: refused (wrong secret or old deployment?)"
+        with patch.object(code_relay, "wait_for_code", return_value=("", miss)), \
+                patch.object(indeed_login, "_alert_for_code", return_value=(7, 42)) as alert, \
+                patch.object(indeed_login, "_wait_for_code", return_value="111222") as telegram_wait:
+            assert indeed_login._obtain_code(page, "#code", 1000, "") == "111222"
+            assert alert.call_args.args == ("", miss) and telegram_wait.call_args.args[2:] == (7, 42)
+    with patch.object(indeed_login.telegram, "latest_update_id", return_value=7), \
+            patch.object(indeed_login.telegram, "get_bot_username", return_value="bot"), \
+            patch.object(indeed_login.telegram, "send_login_prompt", return_value=42) as prompt:
+        indeed_login._alert_for_code("", "no code email reached the mailbox relay within 120s")
+        assert prompt.call_args.args[1].endswith(
+            "\n\nAutomatic code: no code email reached the mailbox relay within 120s."), prompt.call_args.args[1]
+        indeed_login._alert_for_code("")
+        assert "Automatic code" not in prompt.call_args.args[1]
+    indeed_login.clear_episode_flags()
+    # The relay itself must stay strict: only Indeed's sign-in sender and wording.
+    relay = (ROOT / "scripts/indeed_code_relay/Code.gs").read_text()
+    assert "const SENDER = 'login@indeed.com';" in relay
+    assert '"https://www.googleapis.com/auth/gmail.readonly"' in (ROOT / "scripts/indeed_code_relay/appsscript.json").read_text()
+    print("PASS Indeed code relay: code read from the mailbox first, Telegram only as fallback with the reason")
 
 
 def verify_browser_launch():

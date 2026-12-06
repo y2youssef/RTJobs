@@ -124,6 +124,14 @@ INDEED_EMAIL = os.environ.get("INDEED_EMAIL", "")
 # How long (seconds) a run holds the browser open waiting for the user to
 # DM the emailed code to the bot before giving up (next tick retries).
 INDEED_CODE_WAIT_SECONDS = int(os.environ.get("INDEED_CODE_WAIT_SECONDS", "600"))
+# Automatic sign-in code (INDEED.md "Automatic sign-in code"): an Apps Script web
+# app inside the mailbox that receives Indeed's codes (scripts/indeed_code_relay/)
+# returns the newest genuine code. Both private (.env only); empty = Telegram only.
+INDEED_CODE_RELAY_URL = os.environ.get("INDEED_CODE_RELAY_URL", "").strip()
+INDEED_CODE_RELAY_SECRET = os.environ.get("INDEED_CODE_RELAY_SECRET", "").strip()
+# How long a run waits for the code email through the relay before it falls
+# back to asking on Telegram.
+INDEED_CODE_RELAY_WAIT_SECONDS = int(os.environ.get("INDEED_CODE_RELAY_WAIT_SECONDS", "120"))
 INDEED_PROFILE_DIR = os.path.abspath(
     os.environ.get("INDEED_PROFILE_DIR", "./indeedprofile")
 )

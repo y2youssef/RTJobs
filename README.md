@@ -72,6 +72,9 @@ WUZZUF_ENABLED=true
 INDEED_ENABLED=false          # see INDEED.md
 NAUKRIGULF_ENABLED=false      # see NAUKRIGULF.md
 INDEED_EMAIL=                 # Indeed sign-in address (emailed codes); see INDEED.md "Login" section
+INDEED_CODE_RELAY_URL=        # private: Apps Script relay that reads the emailed code (INDEED.md "Automatic sign-in code")
+INDEED_CODE_RELAY_SECRET=     # private: the relay's secret; both empty = codes via Telegram only
+INDEED_CODE_RELAY_WAIT_SECONDS=120 # wait this long for the code email before asking on Telegram
 LOG_LEVEL=INFO                # debug/info/warning/error
 LOG_FILE=./logs/rtjobs.log    # docker: /data/logs/scraper.log (+ scraper-<board>.log per board); empty to disable
 ```
