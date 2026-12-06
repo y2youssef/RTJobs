@@ -253,14 +253,22 @@ def run_worker(client, stop, wakeup, once=False):
     """Scan on startup/commit, keeping timeout scans for recovery and retries."""
     while not stop.is_set():
         wakeup.clear()
-        db.touch_worker('enrichment', 'idle')
-        jobs = [dict(row) for row in db.pending_enrichment_batch()]
-        if jobs:
-            logger.info('Enrichment picked up cycle=%s jobs=%s', jobs[0].get('batch_id'), len(jobs))
-            _record_queue_delay(jobs)
-            db.touch_worker('enrichment', 'classifying')
-            process_batch(client, jobs)
+        try:
             db.touch_worker('enrichment', 'idle')
+            jobs = [dict(row) for row in db.pending_enrichment_batch()]
+            if jobs:
+                logger.info('Enrichment picked up cycle=%s jobs=%s', jobs[0].get('batch_id'), len(jobs))
+                _record_queue_delay(jobs)
+                db.touch_worker('enrichment', 'classifying')
+                process_batch(client, jobs)
+                db.touch_worker('enrichment', 'idle')
+        except sqlite3.OperationalError as exc:
+            # A lock wait past the busy timeout: the batch stays pending and is
+            # picked up after the poll wait, instead of a crash and restart.
+            if not db.is_lock_error(exc):
+                raise
+            logger.warning('Database busy (%s); enrichment retries after the poll wait', exc)
+            jobs = []
         if once:
             break
         if not jobs:
@@ -308,7 +316,7 @@ def main() -> int:
                 else:
                     print(payload)
                 return int(any(row['error'] for row in report['jobs']))
-            with Wakeup('enrichment') as wakeup:
+            with Wakeup('enrichment') as wakeup, db.kept_open():
                 for sig in (signal.SIGTERM, signal.SIGINT):
                     signal.signal(sig, lambda *_: wakeup.stop(stop))
                 run_worker(client, stop, wakeup, once=args.once)

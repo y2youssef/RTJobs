@@ -149,7 +149,7 @@ def verify(directory):
     conn.commit()
     conn.close()
     db.init_db()
-    db.init_db()
+    db.init_db(force=True)  # a second full run (next release) must change nothing
     with db.get_db() as conn:
         assert conn.execute("SELECT description,notified FROM jobs WHERE external_id='old'").fetchone()[:] == ("keep me", 1)
         assert conn.execute("SELECT count(*) FROM job_enrichments").fetchone()[0] == 0
@@ -674,6 +674,7 @@ def verify(directory):
     verify_browser_launch()
     verify_reposts()
     verify_indeed_code_relay()
+    verify_db_lock_waits()
     verify_direct_search()
     verify_cloudflare_fast_path()
     verify_clean_quit()
@@ -795,6 +796,97 @@ def verify_reposts():
     next_at = indeed_login._next_attempt()
     assert len(next_at) == 5 and next_at[2] == ":" and next_at.replace(":", "").isdigit(), next_at
     print("PASS reposts: fresh listing of a known ID recorded, re-sent after the cooldown (classified first), tagged; all boards report listing times")
+
+
+def verify_db_lock_waits():
+    """Another process holding the write lock never crashes a worker (2026-12-06:
+    20 restarts in 9 h): a start with unchanged code takes no write lock, a heartbeat
+    is skipped, a sent job's mark waits, and the worker loops retry next round."""
+    import threading
+    from types import SimpleNamespace
+    from core import db, delivery_worker, enrichment_worker, pipeline_monitor
+
+    db.init_db(force=True)
+    with db.get_db() as conn:
+        mark = json.loads(conn.execute("SELECT value FROM pipeline_state WHERE name='schema'").fetchone()[0])
+    assert mark == {"fingerprint": db._FINGERPRINT}
+    db.save_jobs([{"source": "test", "external_id": "lock-wait", "title": "Lock wait", "extra": {}}], enqueue=False)
+    with db.get_db() as conn:
+        job_id = conn.execute("SELECT id FROM jobs WHERE external_id='lock-wait'").fetchone()[0]
+    locked = sqlite3.OperationalError("database is locked")
+    holder = sqlite3.connect(db.DB_PATH, isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    try:
+        with patch.object(db, "DB_BUSY_TIMEOUT_SECONDS", 0.2), patch.object(db, "_LOCK_RETRY_SECONDS", 0.05):
+            db.init_db()  # unchanged code: reads the fingerprint only
+
+            def full_step_waits(**kwargs):
+                try:
+                    db.init_db(**kwargs)
+                except sqlite3.OperationalError as exc:
+                    return db.is_lock_error(exc)
+                return False
+            assert full_step_waits(force=True)
+            with patch.object(db, "_FINGERPRINT", "new-release"):
+                assert full_step_waits()  # a changed core/db.py runs the full step
+            db.touch_worker("delivery", "idle")  # skipped, not raised
+            marker = threading.Thread(target=db.mark_notified, args=(job_id,))
+            marker.start()
+            marker.join(0.6)
+            assert marker.is_alive(), "a sent job's mark must keep waiting while the lock is held"
+            holder.execute("ROLLBACK")
+            marker.join(10)
+            assert not marker.is_alive()
+    finally:
+        if holder.in_transaction:
+            holder.execute("ROLLBACK")
+        holder.close()
+    with db.get_db() as conn:
+        assert conn.execute("SELECT notified FROM jobs WHERE id=?", (job_id,)).fetchone()[0] == 1
+    try:
+        with patch.object(db, "set_pipeline_state", side_effect=sqlite3.OperationalError("no such table: x")):
+            db.touch_worker("delivery", "idle")
+        raise AssertionError("only lock waits are skipped")
+    except sqlite3.OperationalError:
+        pass
+
+    wake = SimpleNamespace(clear=lambda: None, wait=lambda *_: None)
+    with patch.object(delivery_worker, "deliver_once", side_effect=locked):
+        delivery_worker.run_worker(threading.Event(), wake, once=True)
+    with patch.object(db, "pending_enrichment_batch", side_effect=locked):
+        enrichment_worker.run_worker(None, threading.Event(), wake, once=True)
+    with patch.object(pipeline_monitor, "monitor_once", side_effect=locked), \
+            patch.object(sys, "argv", ["pipeline_monitor", "--once"]):
+        assert pipeline_monitor.main() == 0
+    with patch.object(delivery_worker, "deliver_once", side_effect=sqlite3.OperationalError("disk I/O error")):
+        try:
+            delivery_worker.run_worker(threading.Event(), wake, once=True)
+            raise AssertionError("other database errors must still stop the worker")
+        except sqlite3.OperationalError:
+            pass
+    print("PASS lock waits: unchanged code takes no write lock, heartbeat skipped, sent mark waits, loops retry")
+
+    # A worker's idle connection keeps the WAL: without one, the last close
+    # checkpoints everything and deletes the -wal/-shm files (recreated on the
+    # next open). It holds no transaction: writers and a full checkpoint still work.
+    path = str(Path(db.DB_PATH).with_name("kept-open.db"))
+    def write_and_close():
+        conn = sqlite3.connect(path)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("CREATE TABLE IF NOT EXISTS t (x)")
+        conn.execute("INSERT INTO t VALUES (1)")
+        conn.commit()
+        conn.close()
+    write_and_close()
+    assert not Path(path + "-wal").exists(), "the last close deletes the WAL"
+    with db.kept_open(path) as keeper:
+        write_and_close()
+        assert Path(path + "-wal").exists() and not keeper.in_transaction
+        other = sqlite3.connect(path, timeout=0.2)
+        assert other.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0, "checkpoint not blocked"
+        other.close()
+    assert not Path(path + "-wal").exists()
+    print("PASS kept-open connection: the WAL stays while a worker runs; no transaction, checkpoints proceed")
 
 
 def verify_indeed_code_relay():

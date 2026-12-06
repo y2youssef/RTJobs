@@ -5,6 +5,7 @@ import fcntl
 import logging
 from pathlib import Path
 import signal
+import sqlite3
 import threading
 import time
 
@@ -62,7 +63,15 @@ def run_worker(stop, wakeup, once=False):
     """Deliver on publication; timeout scans recover missed hints and retries."""
     while not stop.is_set():
         wakeup.clear()
-        sent = deliver_once(stop)
+        try:
+            sent = deliver_once(stop)
+        except sqlite3.OperationalError as exc:
+            # A lock wait past the busy timeout skips this round instead of
+            # crashing the worker; a sent job's mark never gives up (db.mark_notified).
+            if not db.is_lock_error(exc):
+                raise
+            logger.warning('Database busy (%s); delivery retries next round', exc)
+            sent = 0
         if sent:
             logger.info('Delivered %s jobs', sent)
         if once:
@@ -90,7 +99,7 @@ def main():
         load_channels(require_complete=True)
         stop = threading.Event()
         try:
-            with Wakeup('delivery') as wakeup:
+            with Wakeup('delivery') as wakeup, db.kept_open():
                 for sig in (signal.SIGTERM, signal.SIGINT):
                     signal.signal(sig, lambda *_: wakeup.stop(stop))
                 run_worker(stop, wakeup, once=args.once)

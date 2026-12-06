@@ -1,16 +1,30 @@
 """SQLite persistence: jobs, seen_ids, runs, and login state."""
 
+import hashlib
 import json
+import logging
 import sqlite3
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from pathlib import Path
 
-from config import (DB_PATH, ENRICHMENT_ENABLED, ENRICHMENT_SCHEMA_VERSION,
+from config import (DB_BUSY_TIMEOUT_SECONDS, DB_PATH, ENRICHMENT_ENABLED, ENRICHMENT_SCHEMA_VERSION,
                     NOTIFY_BATCH_SIZE, NOTIFY_PER_CHANNEL_LIMIT,
                     REPOST_MIN_GAP_HOURS, REPOST_REDELIVER_AFTER_DAYS)
 from core import clock, wakeup
 
+logger = logging.getLogger(__name__)
+
 _active_scrape_batch = None  # Set only by this process's orchestrator.
+
+# init_db runs its full schema step only when this file (or the enrichment
+# schema version) changed since the last full run: the fingerprint of the
+# code that last completed it is kept in pipeline_state under _SCHEMA_MARK.
+_SCHEMA_MARK = "schema"
+_FINGERPRINT = hashlib.sha256(Path(__file__).read_bytes()
+                              + ENRICHMENT_SCHEMA_VERSION.encode()).hexdigest()[:16]
+_LOCK_RETRY_SECONDS = 5
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -194,9 +208,15 @@ def _migrate_local_timestamps_to_utc(conn):
                  (_TIMESTAMP_GLOB,))
 
 
+def is_lock_error(exc: BaseException) -> bool:
+    """SQLite gave up waiting for another process's lock (busy timeout)."""
+    return isinstance(exc, sqlite3.OperationalError) and (
+        "locked" in str(exc) or "busy" in str(exc))
+
+
 @contextmanager
 def get_db(path: str = DB_PATH):
-    conn = sqlite3.connect(path, timeout=30)
+    conn = sqlite3.connect(path, timeout=DB_BUSY_TIMEOUT_SECONDS)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -205,10 +225,61 @@ def get_db(path: str = DB_PATH):
         conn.close()
 
 
-def init_db():
+@contextmanager
+def kept_open(path: str = DB_PATH):
+    """One idle connection for the life of a long-running worker.
+
+    When the last connection to a WAL database closes, SQLite checkpoints the
+    whole WAL into the main file under an EXCLUSIVE lock and deletes the WAL
+    and -shm files; the next opener creates them again. Every access here opens
+    and closes its own connection, so until 2026-12-06 that happened after
+    nearly every quiet moment (32 times in 37 min on the PC's busy hard disk).
+    While any worker holds this connection, the WAL stays and checkpoints run
+    in small steps (wal_autocheckpoint). It never holds a transaction, so it
+    blocks no writer and no checkpoint.
+    """
+    conn = sqlite3.connect(path, timeout=DB_BUSY_TIMEOUT_SECONDS)
+    try:
+        conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()  # opens the WAL
+        yield conn
+    finally:
+        conn.close()
+
+
+def _schema_current(conn=None) -> bool:
+    """The full schema step already ran with this code (read-only check)."""
+    if conn is None:
+        try:
+            with get_db() as conn:
+                return _schema_current(conn)
+        except sqlite3.OperationalError:  # new database: no pipeline_state yet
+            return False
+    row = conn.execute("SELECT value FROM pipeline_state WHERE name=?", (_SCHEMA_MARK,)).fetchone()
+    try:
+        return bool(row) and json.loads(row[0]).get("fingerprint") == _FINGERPRINT
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
+def init_db(force: bool = False):
+    """Create and migrate the schema; every process calls it at start.
+
+    The full step holds the write lock (BEGIN IMMEDIATE) and scans tables, so
+    it runs only when core/db.py or ENRICHMENT_SCHEMA_VERSION changed since the
+    last full run (normally the first start after a deploy), or with force.
+    Every other start only reads the stored fingerprint and takes no write
+    lock. Until 2026-12-06 every 3-minute cycle ran it in full: on the PC's
+    busy hard disk that held the lock 30-60 s and the workers crashed on
+    "database is locked". A rollback image runs its own full step every start
+    (older code) and leaves the fingerprint alone.
+    """
+    if not force and _schema_current():
+        return
     with get_db() as conn:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA)
+        if not force and _schema_current(conn):
+            return  # another process completed it while this one waited
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
         for name, definition in {
             "notify_attempts": "INTEGER NOT NULL DEFAULT 0",
@@ -261,6 +332,9 @@ def init_db():
         if conn.execute("PRAGMA user_version").fetchone()[0] < _SCHEMA_VERSION:
             _migrate_local_timestamps_to_utc(conn)
             conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+        conn.execute("INSERT INTO pipeline_state VALUES (?,?,?) ON CONFLICT(name) DO UPDATE "
+                     "SET value=excluded.value,updated_at=excluded.updated_at",
+                     (_SCHEMA_MARK, json.dumps({"fingerprint": _FINGERPRINT}), now_str()))
 
 
 # ---------------------------------------------------------------------------
@@ -420,8 +494,19 @@ def get_unnotified(source: str | None = None, limit: int = NOTIFY_BATCH_SIZE) ->
 
 
 def mark_notified(job_id: int):
-    with get_db() as conn:
-        conn.execute("UPDATE jobs SET notified = 1,notified_at=? WHERE id = ?", (now_str(), job_id))
+    """Called right after the job's message went out: never gives up on a
+    lock wait. A crash here would re-send the job after the restart."""
+    while True:
+        try:
+            with get_db() as conn:
+                conn.execute("UPDATE jobs SET notified = 1,notified_at=? WHERE id = ?", (now_str(), job_id))
+            return
+        except sqlite3.OperationalError as exc:
+            if not is_lock_error(exc):
+                raise
+            logger.warning("Job %s was sent but is not marked yet (%s); retrying in %ss",
+                           job_id, exc, _LOCK_RETRY_SECONDS)
+            time.sleep(_LOCK_RETRY_SECONDS)
 
 
 def set_destination(job_id: int, chat_id: str):
@@ -598,7 +683,15 @@ def get_pipeline_state(name: str) -> dict:
 
 
 def touch_worker(name: str, phase: str):
-    set_pipeline_state("worker:" + name, {"phase": phase})
+    """Heartbeat for the monitor; best effort. One that cannot get the write
+    lock is skipped (the next one follows within 30 s): until 2026-12-06 it
+    crashed the worker."""
+    try:
+        set_pipeline_state("worker:" + name, {"phase": phase})
+    except sqlite3.OperationalError as exc:
+        if not is_lock_error(exc):
+            raise
+        logger.warning("Heartbeat %s/%s skipped: %s", name, phase, exc)
 
 
 def record_latency(source: str, stage: str, seconds: float, detail: dict | None = None):

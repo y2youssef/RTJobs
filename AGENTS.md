@@ -574,14 +574,12 @@ port and logins disabled — never the production profile directly.
   evenings; the PC's first evening: 7 of 26. Watch the rate; a fix belongs in
   how the board treats that page (retry it later / run the login check), not
   in the host.
-- Workers crash on `sqlite3.OperationalError: database is locked` (a state
-  write waited past the 30 s timeout, `core/db.py` connect) and Docker restarts
-  them: 17/17/9 restarts (delivery/enrichment/monitor) 2026-11-28 to 12-06 on
-  the PC's HDD, worse while another project's containers and deploy builds load
-  the disk. No job should be lost (SQLite queue), but each crash delays. Find
-  the writer that holds the lock > 30 s; consider retrying the state write
-  instead of crashing. The gate's real-time tests (`Slow` budget check,
-  `verify_person_wait`) also flaked on that disk (2026-12-06).
+- The gate's real-time tests (`Slow` budget check, `verify_person_wait`) flaked
+  on the PC's busy HDD (2026-12-06); `Slow` was loosened, person_wait not yet.
+- The PC's disk is shared with the user's other projects (upwork-scraper read
+  95 GB, fbscraper-telegram 49 GB by 2026-12-06; io pressure "full" 35-75%).
+  Everything on the PC runs slower for it. Moving `rtjobs.db` to the SSD or
+  limiting the other projects' IO is the user's call (asked 2026-12-06).
 - pytest suite (+ CI later if more agents/people push): promote scripts/verify_*.py into `tests/`.
 - DECIDED (user, 2026-10-09): no page 2 / saturation catch-up. More than 25
   new LinkedIn jobs inside one 3-minute interval is not expected (steady state:
@@ -749,6 +747,37 @@ port and logins disabled — never the production profile directly.
   (INDEED.md "Automatic sign-in code"); first automatic sign-in 04:23 (35 s, no
   prompt). Two earlier gate runs failed on timing tests on the busy HDD. See
   docs/DEPLOYMENT.md.
+
+## Database lock waits (2026-12-06, branch `reliability/db-lock-waits`)
+- Symptom: workers crashed on `sqlite3.OperationalError: database is locked` and
+  Docker restarted them (17/17/9 delivery/enrichment/monitor 2026-11-28 to 12-06,
+  then 10/8/2 in the 9 h after the 03:57 deploy). Every crash was the heartbeat
+  (`touch_worker`) giving up after the 30 s busy timeout. Not the internet: no
+  network-error run within 10 min of any of 15 crashes.
+- Cause, measured with a read-only `/proc/locks` watcher on the PC (who holds
+  SQLite's WAL write lock, byte 120 of `rtjobs.db-shm`): `main.py --scheduled`
+  held it 41.6 s in `db.init_db`, which every 3-min cycle ran in full under
+  BEGIN IMMEDIATE, scanning `job_enrichments` (114 MB; 0.04 s warm, tens of
+  seconds cold on the busy HDD). 9 of 15 crashes came 1-3 s after a cycle's
+  `process_start` (logged right after init_db).
+- Fix: `init_db` runs its full step only when the fingerprint of `core/db.py`
+  (+ ENRICHMENT_SCHEMA_VERSION) differs from the one stored in pipeline_state
+  `schema` (first start after a deploy that touched db.py, or `force=True`);
+  otherwise one read, no write lock. Tests that re-run migrations pass
+  `force=True`. Busy timeout 30 -> 300 s (`DB_BUSY_TIMEOUT_SECONDS`). A lock
+  error that still gets through: heartbeat skipped, `mark_notified` retries
+  forever (it runs after the Telegram send: a crash there = duplicate post),
+  worker loops log and retry next round; other database errors still raise.
+- The monitor's LinkedIn quiet check read `MAX(scraped_at)` over every LinkedIn
+  row each minute (`scraped_at` sits after the description, in overflow pages:
+  8.6 GB read in 9 h); it now takes MAX(id) from the covering source index and
+  reads that one row (6 ms). `ORDER BY id DESC LIMIT 1` is NOT enough: SQLite
+  sorts after reading every row (42.8 s cold).
+- The WAL and -shm files were deleted and recreated whenever the last
+  connection closed (no process kept one open: 32 times in 37 min), each time a
+  full checkpoint under an EXCLUSIVE lock (~1 s holds seen). Each long-running
+  worker now holds one idle connection (`db.kept_open()`, never a transaction),
+  so the WAL stays and checkpoints run in small steps (wal_autocheckpoint).
 
 ## Immediate queue notifications
 - After committing a complete scrape cycle, notify `enrichment`; after committing
