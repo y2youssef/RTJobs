@@ -592,7 +592,7 @@ def verify(directory):
     from core import board_budget
     class Slow(Probe):
         def scrape(self, cdp, record):
-            time.sleep(2)
+            time.sleep(5)  # stopped by the 1 s budget long before this ends
             return 0
     class Patient(Probe):
         def scrape(self, cdp, record):
@@ -604,7 +604,9 @@ def verify(directory):
             patch.object(board_base, "BOARD_TIME_BUDGET_SECONDS", 1), \
             patch.object(tg, "notify_failure", return_value=True) as alert:
         started = time.monotonic()
-        assert Slow(None).run() == 0 and time.monotonic() - started < 1.8
+        # < 4 s, not < 1.8: the run's own SQLite writes took over 0.8 s on the
+        # production PC's HDD (deploy gate 2026-12-06); stopping is what matters.
+        assert Slow(None).run() == 0 and time.monotonic() - started < 4
         assert last_run()[0] == "timeout" and alert.call_count == 0
         assert Slow(None).run() == 0 and alert.call_count == 1 and "time budget" in alert.call_args.args[1]
         assert Slow(None).run() == 0 and alert.call_count == 1
