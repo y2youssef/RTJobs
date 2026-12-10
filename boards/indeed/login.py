@@ -53,6 +53,12 @@ _CF_MARKERS = ("Just a moment", "Security Check", "Access Denied",
 # 2026-10-10 carried this one, and 2026-10-26 one cleared WITHOUT a code right
 # after the host's network reconnected: the saved session may still be valid.
 _BOT_CHECK = "bot-detection-anonymous"
+# Indeed's own error on the sign-in form after the email step. 2026-12-11 00:03,
+# right after a bot-check redirect, the form answered "Something went wrong.
+# Refresh the page and try again." so the code link never appeared, and the
+# run alerted "layout changed". The next run (00:06) found the session still
+# valid and scraped normally: Indeed refused one attempt, the layout was fine.
+_SIGNIN_ERRORS = ("Something went wrong",)
 
 # Episode state (login_state table, indeed-scoped so LinkedIn's keys are
 # untouched). A missed/failed code sets a cooldown; the post-cooldown run
@@ -63,6 +69,8 @@ ALERT_MSG_KEY = "indeed_code_alert_msg_id"
 ALERTED_KEY = "indeed_logout_alerted"
 COOLDOWN_KEY = "indeed_code_cooldown_until"
 _BLOCK_ALERTED_KEY = "indeed_block_alerted"
+# Sign-in attempts in a row that Indeed answered with its own error.
+SIGNIN_ERROR_KEY = "indeed_signin_error_streak"
 
 _CODE_WAIT = INDEED_CODE_WAIT_SECONDS
 _CODE_COOLDOWN = 30 * 60  # s — quiet period after a missed/rejected code
@@ -174,8 +182,44 @@ def _next_attempt() -> str:
 def clear_episode_flags() -> None:
     """Successful run — clear logout/block episode state."""
     for key in (AWAITING_KEY, WINDOW_KEY, ALERT_MSG_KEY, ALERTED_KEY,
-                COOLDOWN_KEY, _BLOCK_ALERTED_KEY):
+                COOLDOWN_KEY, _BLOCK_ALERTED_KEY, SIGNIN_ERROR_KEY):
         db.set_state(key, "0")
+
+
+def signin_error(text: str) -> str:
+    """Indeed's own error message in the sign-in form's text ('' when none)."""
+    return next((marker for marker in _SIGNIN_ERRORS if marker in (text or "")), "")
+
+
+def _visible_text(page) -> str:
+    """Rendered text only: a hidden error template must not count."""
+    try:
+        return page.locator("body").first.inner_text() or ""
+    except Exception:
+        return ""
+
+
+def _signin_refused(page, error: str) -> None:
+    """Indeed answered the email step with its own error. One refusal stays
+    quiet (the next run retries in 3 minutes); the second in a row alerts
+    once, and a successful run resets the count."""
+    try:
+        streak = int(db.get_state(SIGNIN_ERROR_KEY, "0") or 0) + 1
+    except ValueError:
+        streak = 1
+    db.set_state(SIGNIN_ERROR_KEY, streak)
+    logger.warning(f"[indeed-login] Sign-in form answered {error!r} after the email step"
+                   f" ({streak} in a row): Indeed refused the attempt, not a layout change.")
+    snapshot = _snapshot(page, "login_failure")
+    if streak == 2:
+        notify_failure(
+            "Indeed sign-in error",
+            f"Indeed's sign-in form answered \"{error}\" after the email step on"
+            f" {streak} runs in a row (snapshot saved). Indeed is refusing the"
+            " attempt (usually its bot check); this is not a layout change. The"
+            " saved session may still be valid, and every run keeps retrying.",
+            snapshot,
+        )
 
 
 def mark_blocked_page() -> None:
@@ -444,6 +488,10 @@ def _do_login(page, selectors: dict, reason: str = "") -> bool:
     # have) and "Sign in with a code instead" — take the code path.
     try:
         if page.locator(sel["code_fallback"]).count() == 0:
+            error = signin_error(_visible_text(page))
+            if error:
+                _signin_refused(page, error)
+                return False
             logger.warning("[indeed-login] No code-fallback link (layout change?).")
             snapshot = _snapshot(page, "login_failure")
             notify_failure(

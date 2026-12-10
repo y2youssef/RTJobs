@@ -674,6 +674,7 @@ def verify(directory):
     verify_browser_launch()
     verify_reposts()
     verify_indeed_code_relay()
+    verify_indeed_signin_error()
     verify_db_lock_waits()
     verify_direct_search()
     verify_cloudflare_fast_path()
@@ -957,6 +958,76 @@ def verify_indeed_code_relay():
     assert "const SENDER = 'login@indeed.com';" in relay
     assert '"https://www.googleapis.com/auth/gmail.readonly"' in (ROOT / "scripts/indeed_code_relay/appsscript.json").read_text()
     print("PASS Indeed code relay: code read from the mailbox first, Telegram only as fallback with the reason")
+
+
+def verify_indeed_signin_error():
+    """Indeed's own error after the email step (2026-12-11 00:03: "Something
+    went wrong") is not reported as a layout change: one refusal stays quiet,
+    the second in a row alerts once, and a good run resets the count."""
+    from boards.indeed import login as indeed_login
+
+    class Element:
+        def __init__(self, page, selector):
+            self.page, self.selector = page, selector
+
+        @property
+        def first(self):
+            return self
+
+        def count(self):
+            return int(self.selector in self.page.present)
+
+        def click(self): pass
+        def fill(self, _value): pass
+        def type(self, *_args, **_kwargs): pass
+
+        def text_content(self):
+            return self.page.body + self.page.hidden
+
+        def inner_text(self):
+            return self.page.body
+
+        def wait_for(self, **_kwargs):
+            raise TimeoutError("code field never appears in these cases")
+
+    class SignInPage:
+        def __init__(self, body, hidden=""):
+            self.body, self.hidden, self.present = body, hidden, {"#email", "#go"}
+
+        def locator(self, selector):
+            return Element(self, selector)
+
+        def wait_for_timeout(self, _ms): pass
+
+        def content(self):
+            return f"<html><body>{self.body}</body></html>"
+
+    sel = {"login": {"email": "#email", "email_submit": "#go", "code_fallback": "a#otp", "code_input": "#code"}}
+    refused = "Email address * Something went wrong. Refresh the page and try again. Continue"
+    assert indeed_login.signin_error(refused) == "Something went wrong"
+    assert indeed_login.signin_error("Sign In | Indeed Accounts") == ""
+    with patch.object(indeed_login, "INDEED_EMAIL", "user@example.com"), \
+            patch.object(indeed_login, "_land_on_signin", return_value=True), \
+            patch.object(indeed_login, "human_wait"), \
+            patch.object(indeed_login.markup, "save_snapshot", return_value="snap/login.html"), \
+            patch.object(indeed_login, "notify_failure", return_value=True) as alert:
+        indeed_login.clear_episode_flags()
+        assert not indeed_login._do_login(SignInPage(refused), sel)
+        assert alert.call_count == 0, alert.call_args  # one refusal: the next run just retries
+        assert not indeed_login._do_login(SignInPage(refused), sel)
+        assert alert.call_count == 1 and alert.call_args.args[0] == "Indeed sign-in error", alert.call_args
+        assert "not a layout change" in alert.call_args.args[1] and alert.call_args.args[2] == "snap/login.html"
+        assert not indeed_login._do_login(SignInPage(refused), sel)
+        assert alert.call_count == 1  # once per streak
+        indeed_login.clear_episode_flags()  # a successful run
+        assert not indeed_login._do_login(SignInPage(refused), sel)
+        assert alert.call_count == 1  # count restarted: quiet again
+        # No code link and no visible error (only a hidden template): still the
+        # layout alert, at once.
+        assert not indeed_login._do_login(SignInPage("Email address * Continue", hidden="Something went wrong"), sel)
+        assert alert.call_count == 2 and alert.call_args.args[0] == "Indeed login layout changed", alert.call_args
+    indeed_login.clear_episode_flags()
+    print("PASS Indeed sign-in error: Indeed's own refusal is not called a layout change; alerts on the 2nd in a row, once")
 
 
 def verify_browser_launch():

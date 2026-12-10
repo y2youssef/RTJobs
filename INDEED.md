@@ -82,6 +82,15 @@ https://eg.indeed.com/jobs?q=&l=مصر&radius=100&sort=date&vjk=992741b34fe51afd
   - Spider safety net: auth-redirect/block-page mid-scrape sets flags
     (`logged_out`/`blocked`) instead of grinding turnstiles; the board
     alerts once per episode (see `mark_logged_out` / `mark_blocked_page`).
+  - Indeed can refuse the email step itself: 2026-12-11 00:03 (right after a
+    bot-check redirect) the form answered "Something went wrong. Refresh the
+    page and try again." so the code link never showed, and the run alerted
+    "Indeed login layout changed". The 00:06 run found the session still valid
+    and scraped normally. Now a visible "Something went wrong" after the email
+    step (`login.signin_error`, rendered text only) logs a warning and saves a
+    snapshot; the alert "Indeed sign-in error" goes out on the 2nd refusal in a
+    row, once (`indeed_signin_error_streak`, reset by a successful run). A
+    missing code link WITHOUT that message still alerts "layout changed" at once.
 
 ## Automatic sign-in code (mailbox relay, 2026-12)
 - Why: every logout needed a person to read the email and reply on Telegram.
