@@ -160,7 +160,14 @@ Fields per job:
 - NOTE: this blob only covers the visible page (~15 jobs); requires page 2+ for more
 
 ### 2. View job page `/viewjob?jk={JOB_KEY}` — full description
-Fetch only for new keys (dedupe first). Three supported embedded sources:
+Fetch only for new keys (dedupe first). Three supported embedded sources.
+Current pages (capture of 2026-12-11, `markup/indeed/current_detail_*`):
+`_rootProps.preloadedVJData` is null and the job sits in `window.__APOLLO_STATE__`
+(not parsed); the description, location, job types and expiry come from the
+JSON-LD below. Which job a page shows is then named only by `_rootProps`
+`normalizedViewJobUrl` / `url` (`jk=`): a page for another job is not used.
+Where `_rootProps` exists, `_initialData` is JavaScript and is not parsed (it
+logged "Could not parse embedded JSON" on every job page until 2026-12).
 - `window._rootProps.preloadedVJData` (verified live October 2026):
   `jobInfoWrapperModel.jobInfoModel.sanitizedJobDescription`, header location,
   `salaryInfoModel`, and `jobKey`. In this layout `_initialData` is JavaScript
@@ -182,10 +189,25 @@ Fetch only for new keys (dedupe first). Three supported embedded sources:
     fallback for description and a supplement for salary, employment types,
     location/country, remote work and expiry even when another source supplied
     the description. Require `@type=JobPosting` and reject conflicting job keys.
-- Sometimes the viewjob request lands on "Sign In | Indeed Accounts" instead
-  (snapshot kind `detail_no_desc`): no description source exists, so the job
-  keeps its search snippet (`detail_status: unavailable`). November 2026: 4.6% of
-  new jobs on the old host, mostly in the evening. Not retried yet (AGENTS.md backlog).
+- Job pages sent to sign-in (2026-12-11): sometimes the viewjob request is
+  redirected to `secure.indeed.com/auth?...&from=bot-detection-anonymous`
+  ("Sign In | Indeed Accounts") while the search page still loads. It is the
+  first sign of a dropped session: in 90 of 92 such runs (logs Nov 13-Dec 11)
+  every job page of the run went to sign-in, and since Dec 5 the search page
+  itself followed 0-2 minutes later (then the normal sign-in, automatic with
+  the code relay). Until 2026-12-11 those jobs were saved at once with only
+  their search snippet (`detail_status: unavailable`): 4.6% of new jobs in
+  November, 13% Dec 6-10, 31% Dec 1-10 before the relay. Now the spider holds
+  such a card (`scan_detail_page` -> `signin_jobs`, not saved, not a parse
+  failure) and the board signs in starting from that job page
+  (`_login_check(cdp, signin_url)` -> `ensure_logged_in`: a page that now loads
+  normally needs no sign-in), then runs the spider again, which reads the
+  held jobs (still new). A failed sign-in keeps the cards with their snippets
+  (the run is degraded); in a code cooldown or without INDEED_EMAIL the spider
+  keeps them itself (`keep_signin_cards`, a failed `detail_description` check,
+  as before). After a wait for a person the run saves nothing (the cycle
+  closed); the cards are still new next cycle. Signed-in search cards carry an
+  empty snippet: a card kept this way can have an empty description.
 
 ## Extraction approach
 - Marker regex + `json.JSONDecoder().raw_decode(html, start)` — NOT

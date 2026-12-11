@@ -170,6 +170,11 @@ def _cooldown_active() -> bool:
         return False
 
 
+def can_sign_in() -> bool:
+    """A sign-in may start now (an address to send the code to, no cooldown)."""
+    return bool(INDEED_EMAIL) and not _cooldown_active()
+
+
 def _set_cooldown() -> None:
     db.set_state(COOLDOWN_KEY, time.time() + _CODE_COOLDOWN)
     db.set_state(ALERTED_KEY, "0")  # post-cooldown run starts a fresh episode

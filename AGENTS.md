@@ -310,7 +310,8 @@ INDEED.md "Automatic sign-in code")), `HEADLESS`,
 - Indeed: single sort=date search page (~15 jobs, no pagination — login-gated),
   JSON blobs only (no CSS selectors): `window.mosaic.providerData["mosaic-provider-jobcards"]`
   for cards + follow-up `/viewjob?jk=` fetch per NEW jobkey for the description
-  (`window._rootProps.preloadedVJData` on current standalone pages; older
+  (since 2026-12 JSON-LD, the page's own URL naming the job; Oct 2026
+  `window._rootProps.preloadedVJData`; older
   `window._initialData` -> `hostQueryExecutionResult.data.jobData.results[0].job` —
   NOTE the search page's two-pane blob uses the `autoOpenTwoPaneViewjobResponse.body.`
   prefix instead; ld+json is the fallback). `pubDate` is normalized to midnight —
@@ -589,12 +590,10 @@ port and logins disabled — never the production profile directly.
 - An alert path that does not need the SQLite database: on 2026-11-25 the
   monitor crashed on the same unreadable DB, and the outage went unnoticed for
   ~10.5 h until the user saw it.
-- Indeed detail pages sometimes serve "Sign In | Indeed Accounts" instead of the
-  job (snapshot kind `detail_no_desc`); the job keeps its search snippet
-  (`detail_status: unavailable`). Laptop Nov 1-25: 38 of 828 jobs (4.6%), mostly
-  evenings; the PC's first evening: 7 of 26. Watch the rate; a fix belongs in
-  how the board treats that page (retry it later / run the login check), not
-  in the host.
+- Indeed job pages sent to sign-in (13% of Indeed jobs Dec 6-10 saved with only
+  their snippet): FIXED 2026-12-11, branch `indeed/job-page-signin` (INDEED.md
+  "Job pages sent to sign-in"): the board signs in from such a page and reads
+  them. Watch `detail_status: unavailable` per day after the deploy.
 - After `2c4a132` single small commits still hold the write lock up to ~6 s
   (boards) and 25 s (monitor, once) while the disk flushes (synchronous=FULL:
   one fsync per commit). The monitor commits each of its ~20 checks separately
