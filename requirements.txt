@@ -1,4 +1,6 @@
-scrapling[all]==0.4.15
+# [fetchers] = the browser engines we use; [all] also installed scrapling's MCP
+# server and IPython shell (~93 MB, 25 packages), which nothing imports.
+scrapling[fetchers]==0.4.15
 playwright==1.63.0
 patchright==1.63.0
 requests==2.34.2
