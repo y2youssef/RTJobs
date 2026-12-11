@@ -55,8 +55,11 @@ def capture(out: Path):
     out.mkdir(parents=True, exist_ok=True)
     from core import browser, db, telegram
     from boards.base import load_board_selectors
+    from core.log import setup_logging
     from core.scrape_health import ScrapeHealth
     import config
+
+    setup_logging()  # LATENCY lines and board warnings in the capture's output
 
     # Belt and braces: nothing may reach Telegram from a capture.
     telegram.notify_failure = lambda *a, **k: False
