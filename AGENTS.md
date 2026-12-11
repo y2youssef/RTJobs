@@ -777,6 +777,11 @@ port and logins disabled — never the production profile directly.
   `production-2c4a132-20261206-1341`, rollback `rollback-20261206-1341` = ec823a7):
   database lock waits never crash a worker (section below). Gate and both
   watched cycles passed on the first run.
+- 2026-12-11 03:58 Cairo: main `314fe99` deployed (image
+  `production-314fe99-20261211-0356`, rollback `rollback-20261211-0356` = 2c4a132):
+  tests wait on events + gate on tmpfs ("Offline testing"), fresh `current_*`
+  fixtures, Indeed sign-in refusal as a run-health check (PR #3, INDEED.md). Gate
+  (51 checks, 2 min on the HDD) and both watched cycles passed on the first run.
 
 ## Database lock waits (2026-12-06, `6153060`, live 13:47 Cairo)
 - Symptom: workers crashed on `sqlite3.OperationalError: database is locked` and

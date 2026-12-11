@@ -552,3 +552,27 @@ writes still hold the lock up to ~6 s and the monitor once 24.9 s (11:51Z):
 single small commits waiting on the disk's flush, harmless now (300 s wait).
 The monitor writes each of its ~20 checks in its own transaction every minute
 (AGENTS.md Backlog).
+
+## 2026-12-11 03:58 Cairo: event-based tests, fresh fixtures, Indeed sign-in refusal (`314fe99`)
+Merges `tests/timing-and-fixtures` (`1faf19b`) and PR #3 `indeed/signin-error-alert`
+(`fafa864`, `69e05b6`). Why: the gate failed twice on 2026-12-06 on timing tests
+with no bug (the PC's busy HDD); the parser fixtures dated from Oct 2026.
+
+- Tests wait on events, not the clock; the gate runs the suite with `/tmp` on
+  tmpfs (AGENTS.md "Offline testing").
+- `markup/*/current_*`: today's pages from `scripts/capture_fixtures.sh` (run on
+  the PC at 03:38 on profile copies, no sign-in, no Telegram; raw captures
+  deleted after `capture_fixtures.py check` passed). What the capture showed:
+  Indeed job pages now carry an empty `preloadedVJData` (the job sits in
+  `window.__APOLLO_STATE__`); descriptions still come from the JSON-LD fallback,
+  but the job-key identity check no longer runs there. Signed-in Indeed search
+  cards carry an empty snippet.
+- Indeed's own "Something went wrong" after the e-mail step is a run-health
+  check (`signin_refused`), one alert per episode, not a layout-change alert.
+
+`scripts/deploy.sh` on the PC, first run: gate passed (51 checks in 2 min,
+scrapling contract, Chrome 151.0.7922.108), switched 03:58:51, verified
+04:00:20 (all four boards ok/ok). Image
+`rtjobs-scraper:production-314fe99-20261211-0356`; rollback target
+`rtjobs-scraper:rollback-20261211-0356` (= 2c4a132). Schema unchanged.
+
