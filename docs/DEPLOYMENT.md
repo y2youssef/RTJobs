@@ -624,3 +624,40 @@ Image `rtjobs-scraper:production-a3e9708-20261211-1623`; rollback target
 `rtjobs-scraper:rollback-20261211-1623` (= b439261, Chrome 151). Workers, monitor and
 scraper all run Python 3.14.11; no worker errors after the switch. Schema unchanged.
 
+## 2026-12-11 20:37 Cairo: scrapling 0.5.3, Chrome start limit 60 s (`8fa4842`)
+Merges `deps/scrapling-0.5`. Why: scrapling 0.4.x gets no more releases, and our biggest
+patch replaced scrapling's own `start()` to attach to the profile's default context.
+0.5.1 made that an option (`RemoteSession(cdp_url, new_context=False)`, borrows
+`browser.contexts[0]`, applies no context options): `core.browser.cdp_session` /
+`async_cdp_session` build every board session with it, and the patch is gone. Scrapling
+0.5 drives Chrome through patchright 1.64.4 (`page.evaluate` in an isolated world by
+default; LinkedIn's in-page API fetch works there). Kept: the Cloudflare fast path
+(0.5.3 still polls up to 5 s for a challenge on every page) and the 10 s post-click
+idle cap (still untimed in 0.5.3 although upstream #524 was closed).
+`requirements.lock`: newest release of everything (29 packages; new: playwright-blocker,
+netaddr, frostwork via w3lib 2.6).
+
+Also: Chrome may take `CHROME_START_TIMEOUT_SECONDS` (60, was 30) to open its DevTools
+endpoint. On the PC's shared HDD a third of cycles start Chrome slowly (all boards at
+once, many 20-30 s, since the move); 22 runs failed "Chrome CDP endpoint never came up"
+on 2026-12-11, 10 of them 17:00-18:00 just before a power cut. The parent's outside kill
+limit is now budget + start limit + 60 s grace (`main._child_limit`).
+
+Before production: local suite and `deploy.sh --dry-run` on the PC (51 checks, contract,
+Chrome 159), image `pip freeze` == lock, each board's spider once on profile COPIES
+(`scripts/capture_fixtures.sh rtjobs-scraper:candidate-c47f93b`): Wuzzuf 15, NaukriGulf 30,
+Indeed 2 job pages, LinkedIn signed in + 2 postings, no warnings (one Indeed run took 80 s,
+a rerun 16 s). Raw captures deleted.
+
+The first deploy attempt stopped before the build: the PC could not reach github.com for
+~2 min (`git pull`); production untouched. `scripts/deploy.sh` second run: gate passed
+(51 checks, scrapling contract, Chrome 159.0.8154.58), switched 20:37:50, verified 20:39:23
+(all four boards ok/ok). Image `rtjobs-scraper:production-8fa4842-20261211-2035`; rollback
+target `rtjobs-scraper:rollback-20261211-2035` (= a3e9708, scrapling 0.4.15, same Chrome
+159: no profile restore needed). Schema unchanged.
+
+Same day: power cut ~18:00-19:20 Cairo (PC off; journal ends 18:00:03 without a shutdown).
+Database `quick_check` ok; containers and the schedule came back by themselves (first
+cycle 19:22). Nothing lost: LinkedIn's first run read back to 18:00 (23 jobs); the other
+boards found 0-3 new cards on their first page. Two runs stay `running` (cut mid-run).
+

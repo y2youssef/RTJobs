@@ -806,6 +806,11 @@ port and logins disabled — never the production profile directly.
   scrapling[fetchers] (68 -> 26 packages). Tested first on profile copies (all four
   boards, live sites). A rollback to Chrome 151 must restore the profiles from
   `~/rtjobs-profile-backup-chrome151-20261211-1622` (docs/DEPLOYMENT.md).
+- 2026-12-11 20:37 Cairo: main `8fa4842` deployed (image
+  `production-8fa4842-20261211-2035`, rollback `rollback-20261211-2035` = a3e9708, same
+  Chrome 159: no profile restore): scrapling 0.5.3 (patchright 1.64.4; RemoteSession
+  default context replaces our start() patch, Gotchas #2), newest packages, Chrome
+  start limit 30 -> 60 s. Tested first on profile copies (all four boards, live sites).
 
 ## Database lock waits (2026-12-06, `6153060`, live 13:47 Cairo)
 - Symptom: workers crashed on `sqlite3.OperationalError: database is locked` and
