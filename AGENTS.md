@@ -629,7 +629,7 @@ port and logins disabled — never the production profile directly.
   DONE (`a89c078`, live 2026-10-24 16:44; Gotchas #13a): such gaps no longer
   alert, and one relevance-order page looks for the job. Check its `probe` field in the
   job_list latency rows: `found` non-empty = jobs the date order hid, now saved.
-- Host Chrome (154) vs container Chrome (151): the hosted DevTools frontend can
+- Host Chrome vs container Chrome (159 since 2026-12-11): the hosted DevTools frontend can
   mismatch; use the URL printed by scripts/inspect_chrome.py.
 
 ## Enrichment and parser alerts (2026-10-03)
@@ -785,6 +785,12 @@ port and logins disabled — never the production profile directly.
   `production-b439261-20261211-1441`, rollback `rollback-20261211-1441` = 314fe99):
   Indeed job pages sent to sign-in are read after signing in; job-page identity
   from the page's own URL (INDEED.md). Gate and both watched cycles passed first run.
+- 2026-12-11 16:27 Cairo: main `a3e9708` deployed (image
+  `production-a3e9708-20261211-1623`, rollback `rollback-20261211-1623` = b439261):
+  Chrome 151 -> 159.0.8154.58, Python 3.13 -> 3.14.11 (= the dev venv),
+  scrapling[fetchers] (68 -> 26 packages). Tested first on profile copies (all four
+  boards, live sites). A rollback to Chrome 151 must restore the profiles from
+  `~/rtjobs-profile-backup-chrome151-20261211-1622` (docs/DEPLOYMENT.md).
 
 ## Database lock waits (2026-12-06, `6153060`, live 13:47 Cairo)
 - Symptom: workers crashed on `sqlite3.OperationalError: database is locked` and
