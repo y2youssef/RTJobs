@@ -86,11 +86,16 @@ https://eg.indeed.com/jobs?q=&l=مصر&radius=100&sort=date&vjk=992741b34fe51afd
     bot-check redirect) the form answered "Something went wrong. Refresh the
     page and try again." so the code link never showed, and the run alerted
     "Indeed login layout changed". The 00:06 run found the session still valid
-    and scraped normally. Now a visible "Something went wrong" after the email
-    step (`login.signin_error`, rendered text only) logs a warning and saves a
-    snapshot; the alert "Indeed sign-in error" goes out on the 2nd refusal in a
-    row, once (`indeed_signin_error_streak`, reset by a successful run). A
-    missing code link WITHOUT that message still alerts "layout changed" at once.
+    and scraped normally. Now a visible error after the email step (texts in
+    selectors.json `login.signin_errors`, matched in the rendered text only, so
+    a hidden template never counts) logs a warning, saves a snapshot and fails
+    the run-health check `signin_refused` (core/scrape_health): "Indeed
+    sign-in error" goes out on the 2nd refusal in a row or the 3rd within an
+    hour, a failed send is retried at the next refusal, and a sign-in that gets
+    past the email step or any good Indeed run closes the episode. The
+    monitor's own "2 failed runs" alert counts that alert instead of sending a
+    second one (`_board_alerted`). A missing code link WITHOUT such a message
+    still alerts "layout changed" at once.
 
 ## Automatic sign-in code (mailbox relay, 2026-12)
 - Why: every logout needed a person to read the email and reply on Telegram.

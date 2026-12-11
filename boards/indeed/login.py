@@ -58,7 +58,12 @@ _BOT_CHECK = "bot-detection-anonymous"
 # Refresh the page and try again." so the code link never appeared, and the
 # run alerted "layout changed". The next run (00:06) found the session still
 # valid and scraped normally: Indeed refused one attempt, the layout was fine.
-_SIGNIN_ERRORS = ("Something went wrong",)
+# The texts live in selectors.json `login.signin_errors` (bind-mounted: a new
+# wording or language is a file edit). The refusal is a run-health check
+# (core/scrape_health): it alerts on the 2nd refusal in a row or the 3rd
+# within an hour, retries a failed send, and the monitor's own "2 failed runs"
+# alert counts it instead of sending a second message (_board_alerted).
+SIGNIN_CHECK = "signin_refused"
 
 # Episode state (login_state table, indeed-scoped so LinkedIn's keys are
 # untouched). A missed/failed code sets a cooldown; the post-cooldown run
@@ -69,8 +74,6 @@ ALERT_MSG_KEY = "indeed_code_alert_msg_id"
 ALERTED_KEY = "indeed_logout_alerted"
 COOLDOWN_KEY = "indeed_code_cooldown_until"
 _BLOCK_ALERTED_KEY = "indeed_block_alerted"
-# Sign-in attempts in a row that Indeed answered with its own error.
-SIGNIN_ERROR_KEY = "indeed_signin_error_streak"
 
 _CODE_WAIT = INDEED_CODE_WAIT_SECONDS
 _CODE_COOLDOWN = 30 * 60  # s — quiet period after a missed/rejected code
@@ -182,44 +185,59 @@ def _next_attempt() -> str:
 def clear_episode_flags() -> None:
     """Successful run — clear logout/block episode state."""
     for key in (AWAITING_KEY, WINDOW_KEY, ALERT_MSG_KEY, ALERTED_KEY,
-                COOLDOWN_KEY, _BLOCK_ALERTED_KEY, SIGNIN_ERROR_KEY):
+                COOLDOWN_KEY, _BLOCK_ALERTED_KEY):
         db.set_state(key, "0")
+    _signin_accepted()
 
 
-def signin_error(text: str) -> str:
+def signin_error(text: str, markers) -> str:
     """Indeed's own error message in the sign-in form's text ('' when none)."""
-    return next((marker for marker in _SIGNIN_ERRORS if marker in (text or "")), "")
+    return next((marker for marker in markers if marker and marker in (text or "")), "")
 
 
 def _visible_text(page) -> str:
-    """Rendered text only: a hidden error template must not count."""
+    """Rendered text only: a hidden error template must not count. Short
+    timeout: the page already answered a lookup, and a page without a body
+    must not hold the run for Playwright's default 30 s."""
     try:
-        return page.locator("body").first.inner_text() or ""
+        return page.locator("body").first.inner_text(timeout=2000) or ""
     except Exception:
         return ""
 
 
+def _report_signin(good: bool, detail: str = "", snapshot: str | None = None) -> None:
+    from core.scrape_health import ScrapeHealth  # imported here like boards.base.report_run_checks
+
+    health = ScrapeHealth("indeed")
+    health.snapshot = snapshot
+    health.check(SIGNIN_CHECK, good, detail)
+    health.report(require_search=False, subject="Indeed sign-in error",
+                  hint="Repeats are suppressed until a sign-in gets past the email step or an Indeed run succeeds.")
+
+
 def _signin_refused(page, error: str) -> None:
-    """Indeed answered the email step with its own error. One refusal stays
-    quiet (the next run retries in 3 minutes); the second in a row alerts
-    once, and a successful run resets the count."""
-    try:
-        streak = int(db.get_state(SIGNIN_ERROR_KEY, "0") or 0) + 1
-    except ValueError:
-        streak = 1
-    db.set_state(SIGNIN_ERROR_KEY, streak)
-    logger.warning(f"[indeed-login] Sign-in form answered {error!r} after the email step"
-                   f" ({streak} in a row): Indeed refused the attempt, not a layout change.")
+    """Indeed answered the email step with its own error: not a layout change.
+    The run ends login_failed and the next run retries in 3 minutes."""
+    logger.warning(f"[indeed-login] Sign-in form answered {error!r} after the email step:"
+                   " Indeed refused the attempt, not a layout change.")
     snapshot = _snapshot(page, "login_failure")
-    if streak == 2:
-        notify_failure(
-            "Indeed sign-in error",
-            f"Indeed's sign-in form answered \"{error}\" after the email step on"
-            f" {streak} runs in a row (snapshot saved). Indeed is refusing the"
-            " attempt (usually its bot check); this is not a layout change. The"
-            " saved session may still be valid, and every run keeps retrying.",
-            snapshot,
-        )
+    _report_signin(False, f"Indeed's sign-in form answered \"{error}\" after the email step (snapshot saved)."
+                   " Indeed is refusing the attempt (usually its bot check); this is not a layout change."
+                   " The saved session may still be valid, and every run keeps retrying.", snapshot)
+
+
+def _signin_accepted() -> None:
+    """A sign-in got past the email step, or an Indeed run succeeded: an open
+    refusal episode is over. Reads first, so the every-3-minutes success path
+    writes nothing while no episode is open. Never raises into a good run."""
+    try:
+        with db.get_db() as conn:
+            row = conn.execute("SELECT failing FROM scrape_health WHERE source='indeed' AND check_name=?",
+                               (SIGNIN_CHECK,)).fetchone()
+        if row and row["failing"]:
+            _report_signin(True)
+    except Exception as exc:
+        logger.warning(f"[indeed-login] Could not close the sign-in refusal episode: {exc}")
 
 
 def mark_blocked_page() -> None:
@@ -488,9 +506,12 @@ def _do_login(page, selectors: dict, reason: str = "") -> bool:
     # have) and "Sign in with a code instead" — take the code path.
     try:
         if page.locator(sel["code_fallback"]).count() == 0:
-            error = signin_error(_visible_text(page))
+            error = signin_error(_visible_text(page), sel["signin_errors"])
             if error:
-                _signin_refused(page, error)
+                try:
+                    _signin_refused(page, error)
+                except Exception as exc:
+                    logger.warning(f"[indeed-login] Sign-in refused ({error!r}); recording it failed: {exc}")
                 return False
             logger.warning("[indeed-login] No code-fallback link (layout change?).")
             snapshot = _snapshot(page, "login_failure")
@@ -501,6 +522,7 @@ def _do_login(page, selectors: dict, reason: str = "") -> bool:
                 snapshot,
             )
             return False
+        _signin_accepted()  # the email step went through
         logger.info("[indeed-login] Requesting emailed code...")
         requested_ms = int(time.time() * 1000)  # the relay only takes codes mailed after this
         page.locator(sel["code_fallback"]).first.click()
