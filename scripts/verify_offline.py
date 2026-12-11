@@ -590,27 +590,42 @@ def verify(directory):
     # Time budget: a stuck board is stopped (timeout, one alert); waits for a
     # person run inside paused() and never count.
     from core import board_budget
+    # Timing is measured inside the stuck step only: the run's own SQLite
+    # writes took over 0.8 s on the production PC's busy HDD (deploy gate
+    # 2026-12-06) and must not decide the result. A 30 s sleep stopped well
+    # before its end proves the budget works; the margin is generous.
+    stopped_after = []
     class Slow(Probe):
         def scrape(self, cdp, record):
-            time.sleep(5)  # stopped by the 1 s budget long before this ends
+            began = time.monotonic()
+            try:
+                time.sleep(30)
+            finally:
+                stopped_after.append(time.monotonic() - began)
             return 0
+    # The pause logic itself, without any database write in the way: a wait
+    # inside paused() longer than the whole budget never trips it, and the
+    # clock runs again afterwards.
+    with board_budget.time_budget(1):
+        with board_budget.paused():
+            assert signal.getitimer(signal.ITIMER_REAL)[0] == 0, "the clock stops while waiting for a person"
+            time.sleep(1.2)
+        assert signal.getitimer(signal.ITIMER_REAL)[0] > 0, "the clock runs again after the wait"
     class Patient(Probe):
         def scrape(self, cdp, record):
             with board_budget.paused():
-                time.sleep(1.2)
+                time.sleep(3.5)
             record.finish("ok")
             return 0
     with patch.object(board_base, "chrome_session", side_effect=lambda *a, **kw: nullcontext("cdp")), \
             patch.object(board_base, "BOARD_TIME_BUDGET_SECONDS", 1), \
             patch.object(tg, "notify_failure", return_value=True) as alert:
-        started = time.monotonic()
-        # < 4 s, not < 1.8: the run's own SQLite writes took over 0.8 s on the
-        # production PC's HDD (deploy gate 2026-12-06); stopping is what matters.
-        assert Slow(None).run() == 0 and time.monotonic() - started < 4
+        assert Slow(None).run() == 0 and stopped_after[-1] < 15, stopped_after
         assert last_run()[0] == "timeout" and alert.call_count == 0
         assert Slow(None).run() == 0 and alert.call_count == 1 and "time budget" in alert.call_args.args[1]
         assert Slow(None).run() == 0 and alert.call_count == 1
-        assert Patient(None).run() == 0 and last_run()[0] == "ok"
+        with patch.object(board_base, "BOARD_TIME_BUDGET_SECONDS", 3):  # room for slow writes after the wait
+            assert Patient(None).run() == 0 and last_run()[0] == "ok"
         # Jobs are saved the moment they are scraped: a run stopped by its
         # budget keeps them (it used to lose all of them), and finish_scrape()
         # counts already-saved jobs once.
@@ -680,6 +695,7 @@ def verify(directory):
     verify_clean_quit()
     verify_scrapling_contract_check()
     verify_naukrigulf()
+    verify_current_fixtures()
 
 
 def verify_reposts():
@@ -1121,7 +1137,9 @@ def verify_first_page_and_schedule():
         began = time.monotonic()
         assert entry._run_parallel(boards) is True  # indeed exited 1
         assert time.monotonic() - began >= 0.6, "the cycle must wait for the slowest board"
-        assert max(p.started for p in spawned.values()) - min(p.started for p in spawned.values()) < 0.1
+        # Started one after another, LinkedIn (0.6 s) would finish before the
+        # next start: a spread under 0.6 s proves they all ran at once.
+        assert max(p.started for p in spawned.values()) - min(p.started for p in spawned.values()) < 0.6
         plan.update(linkedin=(30, 0), wuzzuf=(30, 0), indeed=(30, 0))
         sleeps = iter([None, SystemExit(0)])
         def interrupted_sleep(_s):
@@ -1175,7 +1193,7 @@ def verify_first_page_and_schedule():
             patch.object(entry, "report_run_checks") as alert:
         began = time.monotonic()
         entry._run_parallel(boards)
-        assert time.monotonic() - began < 5, "a stuck board must not hold the cycle"
+        assert time.monotonic() - began < 60, "a stuck board (an hour-long run) must not hold the cycle"
     assert spawned["indeed"].signals == [signal.SIGTERM] and killed_groups == [424242]
     assert not spawned["linkedin"].signals, "boards within budget are left alone"
     with entry.db.get_db() as conn:
@@ -1272,13 +1290,23 @@ def verify_person_wait():
         assert pkill.call_args.args[0] == ["pkill", "-f", "chrome"]
 
     # Parent side, with real child processes that pause like a board does.
-    child = ("import sys, time\n"
+    # Event-driven, not clock-driven: the waiting child holds its pause until
+    # the test creates a release file, and the test releases it (or signals
+    # the process) only after it has SEEN the state it wants to test. Fixed
+    # sleeps raced on the production PC's busy disk (2026-12-06/11: a SIGTERM
+    # timer fired before the Indeed child had even started).
+    release = Path(tempfile.mkdtemp()) / "release"
+    child = ("import os, sys, time\n"
              f"sys.path.insert(0, {str(ROOT)!r})\n"
              "from core import board_budget\n"
-             "pause, after = float(sys.argv[1]), float(sys.argv[2])\n"
-             "if pause:\n"
+             "pause, after = sys.argv[1], float(sys.argv[2])\n"
+             "if pause == 'person':  # wait for a person: until the test releases it\n"
              "    with board_budget.paused():\n"
-             "        time.sleep(pause)\n"
+             "        while not os.path.exists(os.environ['RTJOBS_TEST_RELEASE']):\n"
+             "            time.sleep(0.05)\n"
+             "elif float(pause):\n"
+             "    with board_budget.paused():\n"
+             "        time.sleep(float(pause))\n"
              "time.sleep(after)\n")
     plans, spawned = {}, []
     def spawn(name, batch):
@@ -1289,12 +1317,12 @@ def verify_person_wait():
             pass
         pause, after = plans[name].pop(0) if len(plans[name]) > 1 else plans[name][0]
         proc = subprocess.Popen([sys.executable, "-c", child, str(pause), str(after)],
-                                env={**os.environ, board_budget.STATE_ENV: path})
+                                env={**os.environ, board_budget.STATE_ENV: path, "RTJOBS_TEST_RELEASE": str(release)})
         spawned.append((name, time.time(), proc))
         return proc
     boards = [type(name.title(), (), {"name": name, "enabled": True, "port_offset": offset})
               for offset, name in enumerate(("linkedin", "wuzzuf", "indeed"))]
-    period = 2.0
+    period = 3.0
     starts, finishes = [], []
     real_start, real_finish = entry.db.start_scrape_batch, entry.db.finish_scrape_batch
     def start_batch():
@@ -1304,6 +1332,20 @@ def verify_person_wait():
     def after_tick():  # start just after a tick so the timeline below is predictable
         while not 0.1 <= time.time() % period <= 0.3:
             time.sleep(0.02)
+    def indeed_waiting():
+        return any(name == "indeed" for name, _at, _proc in spawned) and \
+            board_budget.waiting_for_person(entry._budget_file("indeed"))
+    def when(condition, action, limit=60):
+        """Run `action` from a helper thread once `condition` holds (or after
+        `limit` seconds, so a broken run fails its assertions, never hangs)."""
+        def watch():
+            deadline = time.time() + limit
+            while not condition() and time.time() < deadline:
+                time.sleep(0.05)
+            action()
+        helper = threading.Thread(target=watch, daemon=True)
+        helper.start()
+        return helper
 
     def cycle_patches(stack, signals=False):
         stack.enter_context(patch.object(entry, "BOARDS", boards))
@@ -1319,51 +1361,60 @@ def verify_person_wait():
         return (stack.enter_context(patch.object(entry.browser, "kill_stray_chrome")),
                 stack.enter_context(patch.object(entry, "_start_next_cycle_now")))
 
-    # Indeed waits 4.5s for its code; LinkedIn and Wuzzuf take 0.1s.
-    plans.update(linkedin=[(0, 0.1)], wuzzuf=[(0, 0.1)], indeed=[(4.5, 0)])
+    # Indeed waits for its code until released; LinkedIn and Wuzzuf take 0.1s.
+    # The test releases Indeed once three cycles have started during its wait.
+    plans.update(linkedin=[(0, 0.1)], wuzzuf=[(0, 0.1)], indeed=[("person", 0)])
+    released = []
+    def release_indeed():
+        released.append(time.time()); release.touch()
     with ExitStack() as stack:
         stray, chain = cycle_patches(stack)
+        when(lambda: len(starts) >= 3 and indeed_waiting(), release_indeed)
         after_tick()
-        began = time.time()
         assert entry.main() == 0
         ended = time.time()
     names = [name for name, _at, _proc in spawned]
-    assert finishes[0] - starts[0] < period, "the first cycle must close without the waiting board"
+    assert released and finishes and finishes[0] < released[0], "the first cycle must close without the waiting board"
     assert len(starts) >= 3 and names.count("indeed") == 1, (len(starts), names)
     assert names.count("linkedin") == names.count("wuzzuf") == len(starts), "the other boards run every cycle"
-    assert all(at % period < 0.9 for at in starts[1:]), "follow-up cycles start on the scheduler's grid"
+    # On the grid, not chained: each follow-up cycle starts in the first half of
+    # a period and at least half a period after the previous one (a chained
+    # cycle would start ~0.2 s after the last one ended).
+    assert all(at % period < period / 2 for at in starts[1:]), [round(at % period, 2) for at in starts]
+    assert all(b - a >= period / 2 for a, b in zip(starts, starts[1:])), [round(b - a, 2) for a, b in zip(starts, starts[1:])]
     indeed_proc = next(proc for name, _at, proc in spawned if name == "indeed")
     assert indeed_proc.returncode == 0, "a waiting board is never killed when its cycle closes"
     port = entry.CHROME_DEBUG_PORT + 2
     assert stray.call_args_list[0].kwargs["keep_ports"] == []
     assert all(call.kwargs["keep_ports"] == [port] for call in stray.call_args_list[1:]), \
         "the waiting board's Chrome must survive the stray cleanup"
-    assert ended - began < 4.5 + period, "the process exits once the wait ends (ofelia takes over)"
+    assert ended - released[0] < period + 10, "the process exits once the wait ends (ofelia takes over)"
     assert not chain.called and not entry._detached and not entry._children
     print("PASS person wait: the cycle closes without the waiting board, later cycles keep the 3-minute grid "
           "and skip it, its Chrome is spared, the run ends signed in")
 
     # A signal while a board waits stops it too (compose would otherwise kill
-    # it without cleanup when the container stops).
+    # it without cleanup when the container stops). The signal goes out once
+    # the Indeed child is really inside its wait (never released this time).
     spawned.clear(); starts.clear(); finishes.clear()
-    plans.update(linkedin=[(0, 0.1)], wuzzuf=[(0, 0.1)], indeed=[(60, 0)])
+    release.unlink()
+    plans.update(linkedin=[(0, 0.1)], wuzzuf=[(0, 0.1)], indeed=[("person", 0)])
     previous = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT)
-    timer = threading.Timer(1.2, os.kill, (os.getpid(), signal.SIGTERM))
     try:
         with ExitStack() as stack:
             cycle_patches(stack, signals=True)
             after_tick()
-            timer.start()
+            when(indeed_waiting, lambda: os.kill(os.getpid(), signal.SIGTERM))
             try:
                 entry.main()
                 raise AssertionError("SIGTERM must stop the process")
             except SystemExit:
                 pass
     finally:
-        timer.cancel()
         signal.signal(signal.SIGTERM, previous[0]); signal.signal(signal.SIGINT, previous[1])
         entry._shutting_down = False
-    indeed_proc = next(proc for name, _at, proc in spawned if name == "indeed")
+    indeed_proc = next((proc for name, _at, proc in spawned if name == "indeed"), None)
+    assert indeed_proc is not None, f"the Indeed board never started: {[name for name, _at, _proc in spawned]}"
     assert indeed_proc.poll() == -signal.SIGTERM, indeed_proc.poll()
     assert not entry._detached and not entry._children
     with entry.db.get_db() as conn:
@@ -1699,7 +1750,7 @@ def verify_clean_quit():
     assert received and received[0]["method"] == "Browser.close", received
     started = time.monotonic()
     free = socket.socket(); free.bind(("127.0.0.1", 0)); dead_port = free.getsockname()[1]; free.close()
-    assert not browser._browser_close(dead_port, timeout=0.5) and time.monotonic() - started < 1.5
+    assert not browser._browser_close(dead_port, timeout=0.5) and time.monotonic() - started < 5  # bounded, not 30 s
     print("PASS clean Chrome quit: Browser.close over CDP (stdlib WebSocket), falls back to signals when unreachable")
 def verify_naukrigulf():
     """NaukriGulf: jobs from the search API response the page receives
@@ -2181,6 +2232,73 @@ def verify_browser_recovery():
     with patch.object(asyncio, "sleep", new=AsyncMock()):
         asyncio.run(scenarios())
     print("PASS network/HTTP diagnostics; LinkedIn API window: complete paging, repost listings, shape/filter/completeness guardrails, access stops, retries, record identity, card fallback, per-run cap")
+
+
+def verify_current_fixtures():
+    """Today's pages (markup/<site>/current_*, scripts/capture_fixtures.py) still
+    parse completely. Structural checks only, so a refresh needs no test edits;
+    `capture_fixtures.py check` proved the trimmed files parse like the raw pages."""
+    import re
+    from datetime import date
+    from boards.base import load_board_selectors
+    from boards.indeed import scraper as ind
+    from boards.linkedin import scraper as li
+    from boards.naukrigulf import scraper as ng
+    from boards.wuzzuf import scraper as wu
+    meta = json.loads((ROOT / "markup/current_fixtures.json").read_text())
+    stamp = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}")
+
+    def complete(jobs, board, fields=("external_id", "title", "link", "posted_at", "description")):
+        for job in jobs:
+            for field in fields:
+                assert job.get(field), (board, field, job.get("external_id"))
+            assert stamp.match(job["posted_at"]), (board, job["posted_at"])
+
+    html = (ROOT / "markup/wuzzuf/current_search.html").read_text(encoding="utf-8")
+    entities = wu._extract_state(html)
+    jobs, _ = wu._extract_jobs(html, load_board_selectors("wuzzuf"), set(), entities)
+    assert len(jobs) == len(entities) >= 10, (len(jobs), len(entities))
+    complete(jobs, "wuzzuf")
+    assert all(job["company"] and job["extra"].get("career_level") for job in jobs)
+
+    body = json.loads((ROOT / "markup/naukrigulf/current_search.json").read_text())
+    jobs, stats = ng._extract_jobs(body, set(), load_board_selectors("naukrigulf")["search"]["job_link_base"])
+    assert len(jobs) == stats["entries"] >= 10 and not stats["no_id"] and not stats["no_date"], stats
+    assert stats["total"] >= stats["entries"], stats
+    complete(jobs, "naukrigulf")
+
+    jobs, _seen, missing = ind._extract_jobs((ROOT / "markup/indeed/current_search.html").read_text(encoding="utf-8"), set())
+    assert len(jobs) >= 10 and not missing, (len(jobs), missing)
+    # Signed-in search cards carry an empty snippet (2026-12): the detail page
+    # supplies the description.
+    complete(jobs, "indeed", ("external_id", "title", "link", "posted_at"))
+    # createDate, not the midnight-normalized pubDate.
+    assert any(not job["posted_at"].endswith("00:00") for job in jobs)
+    for path in sorted((ROOT / "markup/indeed").glob("current_detail_*.html")):
+        page = path.read_text(encoding="utf-8")
+        key = re.search(r"key ([0-9a-f]{16})", page).group(1)
+        description, extra = ind._extract_detail(page, key)
+        assert len(description) > 200 and extra.get("location"), (path.name, len(description), extra)
+
+    cards = li._parse_cards(json.loads((ROOT / "markup/linkedin/current_cards.json").read_text()))
+    assert cards["ids"] and not cards["unidentified"], cards["outlines"]
+    assert all(cards["cards"][job_id].get("listed_ms") and cards["cards"][job_id].get("title")
+               for job_id in cards["ids"])
+    if cards["total"] <= 25:  # one page holds the whole window
+        assert cards["total"] == len(cards["ids"]) + cards["notices"], cards
+    for path in sorted((ROOT / "markup/linkedin").glob("current_posting_*.key.json")):
+        key = json.loads(path.read_text())["key"]
+        body = json.loads(path.with_name(path.name.replace(".key.json", ".json")).read_text())
+        job, problem = li._job_from_posting(body, key, {})
+        assert job and not problem, (path.name, problem)
+        complete([job], "linkedin")
+        assert job["company"] and job["extra"].get("linkedin_state"), job["extra"]
+        assert li._job_from_posting(body, "1", {})[0] is None  # identity: the record must be the requested job
+
+    age = (date.today() - date.fromisoformat(meta["captured_at_utc"][:10])).days
+    note = f" NOTE: {age} days old, refresh with scripts/capture_fixtures.sh" if age > 180 else ""
+    print(f"PASS current fixtures ({meta['captured_at_utc'][:10]}): Wuzzuf/NaukriGulf/Indeed/LinkedIn pages "
+          f"of today parse completely{note}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,514 @@
+{
+ "data": {
+  "companyDetails": {
+   "company": "urn:li:fs_normalized_company:3757686",
+   "*companyResolutionResult": "urn:li:fs_normalized_company:3757686",
+   "$type": "com.linkedin.voyager.jobs.JobPostingCompany"
+  },
+  "employmentStatus": "urn:li:fs_employmentStatus:FULL_TIME",
+  "formattedLocation": "Cairo, Cairo, Egypt",
+  "applies": 0,
+  "dashEntityUrn": "urn:li:fsd_jobPosting:4501096019",
+  "originalListedAt": 1796950321000,
+  "entityUrn": "urn:li:fs_normalized_jobPosting:4501096019",
+  "$type": "com.linkedin.voyager.jobs.JobPosting",
+  "industries": [
+   33
+  ],
+  "workplaceTypes": [
+   "urn:li:fs_workplaceType:1"
+  ],
+  "contentSource": "JOBS_CREATE",
+  "jobState": "LISTED",
+  "description": {
+   "attributes": [
+    {
+     "start": 59,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 60,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 208,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 209,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 0,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 497,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 498,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 210,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 525,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 526,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 499,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 533,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 572,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 631,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 632,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 822,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 823,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 845,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 846,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 824,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 847,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 897,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 985,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1051,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1125,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1294,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1295,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1199,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 847,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.List"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1318,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1319,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1296,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1320,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1400,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1470,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1531,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1679,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1680,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1604,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.ListItem"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1320,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.List"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1702,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1703,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1681,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1879,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1880,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1965,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 1966,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2241,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2242,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2255,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2256,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2243,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2309,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2310,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2321,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2322,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2311,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2404,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2405,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2439,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2440,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.LineBreak"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    },
+    {
+     "start": 2406,
+     "type": {
+      "$type": "com.linkedin.pemberly.text.Bold"
+     },
+     "$type": "com.linkedin.pemberly.text.Attribute"
+    }
+   ],
+   "text": "Love football (soccer) and have an entrepreneurial mindset?\n\nStranger Soccer is expanding across key cities worldwide and is seeking a License Owner to launch and grow the Stranger Soccer operation in Cairo. \n\nThis is not a salaried management role—it's an opportunity for an entrepreneurial individual to build and operate something of their own while making football more accessible in their local community. We're looking for someone ambitious, community-driven, and passionate about the game. \n\nDoes This Sound Like You? \n\nVisit www.strangersoccer.com and explore the \"Bring Stranger Soccer to Your City\" section to learn more.\n\nIf this opportunity aligns with your goals, complete the interest form to start the conversation. We also recommend downloading the Stranger Soccer app to experience the platform firsthand.\n\nYour Responsibilities\n\nLaunch and grow the Stranger Soccer brand in CairoRecruit, train, and manage a small local team (2-3 people), supported by Official Hosts Secure suitable football venues and regular playing opportunities Drive marketing and customer growth through digital and local initiatives Oversee game operations while delivering an outstanding player experience Work closely with Stranger Soccer HQ, supported by established operations and technology teams \n\nWhat We're Looking For\n\nPassion for football and strong connections within the local football community Experience in management, operations, sales, or customer-facing roles An entrepreneurial mindset and ability to work independently A strong sense of ownership and ambition to grow Stranger Soccer locally Motivation to deliver results, with rewards tied to performance and growth \n\nAbout Stranger Soccer\n\nFootball is loved by billions, yet many still struggle to play regularly. Stranger Soccer makes playing football as easy and convenient as going for a jog or visiting the gym.\n\nOur app lets players discover nearby games, book a spot, and simply turn up to play.\n\nFounded in Singapore, Stranger Soccer now operates across 10+ cities and has delivered over 100,000 games worldwide. We're looking for passionate License Owners who want to bring this experience to their communities—whether you call it Fussball, Fútbol, Calcio, or football.\n\nOur Mission \n\nTo make playing football as easy as going for a jog.\n\nOur Vision\n\nA world where playing football is as popular and accessible as watching football.\n\nReady to be part of the journey? \n\nWe'd love to hear from you.",
+   "$type": "com.linkedin.pemberly.text.AttributedText"
+  },
+  "formattedEmploymentStatus": "Full-time",
+  "title": "License Owner & Operator, Cairo",
+  "views": 0,
+  "listedAt": 1796950321000,
+  "jobPostingId": 4501096019
+ },
+ "included": [
+  {
+   "$type": "com.linkedin.voyager.common.FollowingInfo",
+   "entityUrn": "urn:li:fs_followingInfo:urn:li:company:3757686"
+  },
+  {
+   "entityUrn": "urn:li:fs_jobApplyingInfo:4501096019",
+   "$type": "com.linkedin.voyager.entities.shared.JobApplyingInfo"
+  },
+  {
+   "entityUrn": "urn:li:fs_jobSavingInfo:4501096019",
+   "$type": "com.linkedin.voyager.entities.shared.JobSavingInfo"
+  },
+  {
+   "entityUrn": "urn:li:fs_jobHiringTeam:4501096019",
+   "hiringTeamMembers": [],
+   "$type": "com.linkedin.voyager.jobs.JobHiringTeam"
+  },
+  {
+   "localizedName": "Full-time",
+   "entityUrn": "urn:li:fs_employmentStatus:FULL_TIME",
+   "$type": "com.linkedin.voyager.jobs.shared.EmploymentStatus"
+  },
+  {
+   "localizedName": "Owner",
+   "entityUrn": "urn:li:fs_title:1",
+   "$type": "com.linkedin.voyager.jobs.shared.Title"
+  },
+  {
+   "localizedName": "On-site",
+   "entityUrn": "urn:li:fs_workplaceType:1",
+   "$type": "com.linkedin.voyager.jobs.shared.WorkplaceType"
+  },
+  {
+   "description": "3.5 billion people in 200 countries love football. Why don't more of them play? \n\nStranger Soccer’s acclaimed app-enabled platform makes playing football (soccer, futbol) as easy as going for a jog. \n\nSingapore born, now open in 10+ cities with 100,000+ games run. Accepting applications for license partners to own and operate Stranger Soccer in key cities around the world.\n\nInterested in bringing Stranger Soccer to your city or country? We are now accepting applications for license partners to own and operate Stranger Soccer in their city. Learn more here: www.strangersoccer.com",
+   "staffCount": 64,
+   "entityUrn": "urn:li:fs_normalized_company:3757686",
+   "url": "https://www.linkedin.com/company/strangersoccer",
+   "$type": "com.linkedin.voyager.organization.Company",
+   "industries": [
+    "Wellness and Fitness Services"
+   ],
+   "name": "Stranger Soccer"
+  }
+ ]
+}

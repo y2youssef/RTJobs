@@ -334,6 +334,27 @@ write evidence there.
 It uses temporary SQLite files, dummy credentials and mocked HTTP; intentional
 broken-markup cases must alert for all three boards without sending real messages.
 
+Timing (2026-12-11): tests wait on EVENTS, not on the clock. The real-time
+checks (`Slow` budget, `verify_person_wait`, wakeup IPC) failed the gate on the
+PC's busy HDD with no bug (2026-12-06, twice; a SIGTERM timer fired before the
+Indeed child had started). Now: a stuck step's stop is timed inside the step,
+the person-wait child holds its pause until the test releases it, signals go
+out once the child is seen waiting, and upper bounds are generous (an event
+that should arrive at once gets 20-30 s; a passing run is no slower). The gate
+runs the suite with `/tmp` on tmpfs (`deploy.sh`, `exec` needed: a test runs a
+fake chrome from there): the gate tests the code, not the disk. Keep new tests
+that way: never assert "finished within N s" where N is close to the work.
+
+Fixtures, current and old: `markup/<site>/current_*` (+ markup/current_fixtures.json,
+the capture date) come from today's pages via `scripts/capture_fixtures.sh` on
+the production host (each spider once, on profile COPIES, no sign-in, no
+Telegram, raw pages kept private) and `scripts/capture_fixtures.py build|check`
+(trimmed to the keys each parser names, values exact; `check` proves the trimmed
+files parse exactly like the raw pages). `verify_current_fixtures` parses them.
+The older fixtures stay as regression cases for formats the parsers still
+accept. Refresh every few months, or when a board's health check fires on a
+page change (the new capture then shows exactly what changed).
+
 ```python
 # fixtures: markup/wuzzuf/wazzuf_guide.txt (public card DOM and SSR fields),
 #           markup/linkedin/manual_login_{en,ar}.html (sanitized login pages),
@@ -574,8 +595,6 @@ port and logins disabled — never the production profile directly.
   evenings; the PC's first evening: 7 of 26. Watch the rate; a fix belongs in
   how the board treats that page (retry it later / run the login check), not
   in the host.
-- The gate's real-time tests (`Slow` budget check, `verify_person_wait`) flaked
-  on the PC's busy HDD (2026-12-06); `Slow` was loosened, person_wait not yet.
 - After `2c4a132` single small commits still hold the write lock up to ~6 s
   (boards) and 25 s (monitor, once) while the disk flushes (synchronous=FULL:
   one fsync per commit). The monitor commits each of its ~20 checks separately

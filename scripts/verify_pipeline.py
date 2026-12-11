@@ -288,20 +288,20 @@ def main():
             result_box = []
             def blocked(data):
                 entered.set()
-                assert release.wait(10), 'Test did not release the fake model'
+                assert release.wait(30), 'Test did not release the fake model'
                 return output(data), {'cost': .001}
             with patch.object(client, 'request_bound', return_value=.1), patch.object(client, 'classify_batch', side_effect=blocked), \
                  patch.object(telegram, '_send', return_value=True), patch.object(telegram.time, 'sleep'):
                 thread = threading.Thread(target=lambda: result_box.append(worker.process_batch(client, jobs3)))
                 thread.start()
                 try:
-                    assert entered.wait(5)
+                    assert entered.wait(30)
                     assert deliver_once() > 0
                     assert thread.is_alive(), 'Model should still be waiting during successful delivery'
                     with db.get_db() as conn:
                         assert conn.execute('SELECT COUNT(*) FROM jobs WHERE notified=1').fetchone()[0] > 0
                 finally:
-                    release.set(); thread.join(10)
+                    release.set(); thread.join(30)
                 assert not thread.is_alive() and result_box
             print('PASS Telegram delivery proceeds while the next batch model request is blocked')
 
