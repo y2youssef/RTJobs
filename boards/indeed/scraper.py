@@ -263,9 +263,16 @@ def _extract_detail(html: str, expected_key: str = "") -> tuple[str, dict]:
     view = root.get("preloadedVJData") or {}
     if not isinstance(view, dict):
         view = {}
-    if expected_key and view.get("jobKey") not in (None, expected_key):
+    # The job the page shows. Since 2026-12 preloadedVJData is null (the job
+    # moved to window.__APOLLO_STATE__; the description comes from JSON-LD) and
+    # only the page's own URL names the job; JSON-LD carries no job key.
+    shown = view.get("jobKey") or _jobkey_from_url(str(root.get("normalizedViewJobUrl") or root.get("url") or ""))
+    if expected_key and shown and shown != expected_key:
+        logger.info(f"[indeed] The page for job {expected_key} shows job {shown}: not used.")
         return "", {}
-    data = {} if view else _extract_balanced_json(html, _VIEWJOB_MARKER)
+    # Wherever _rootProps exists, _initialData is a JS object, not JSON (parsing
+    # it logged a warning on every current job page).
+    data = {} if root else _extract_balanced_json(html, _VIEWJOB_MARKER)
     info = _dig(view, "jobInfoWrapperModel", "jobInfoModel") or {}
     if isinstance(info, dict):
         text = _strip_html(info.get("sanitizedJobDescription"))
@@ -405,6 +412,8 @@ class IndeedJobSpider(Spider):
         self._detail_jobs: dict[str, dict] = {}  # jobkey -> enriched job
         self._queued: set[str] = set()
         self._detail_snapshots = 0
+        self._signin_jobs: dict[str, dict] = {}  # jobkey -> card whose job page went to sign-in
+        self.signin_url = ""  # the first such job page (the board's sign-in starts there)
         self.listings: dict[str, str] = {}  # known jobkey -> current createDate
         self.on_job = None  # board.save_now: persist each job once its detail page is read
         # Safety-net flags for the board: logged-out mid-scrape (auth
@@ -529,13 +538,25 @@ class IndeedJobSpider(Spider):
         if job is None:
             return
 
+        from boards.indeed.login import is_logged_out_url, redirect_reason
+        try:
+            landed = await _bounce_back(page)
+        except Exception:
+            landed = ""
+        if is_logged_out_url(landed):
+            # Indeed sends job pages to sign-in while the search page still loads
+            # (bot-detection-anonymous): the session is being dropped, and the
+            # search page follows 0-2 minutes later (Dec 2026 logs). Hold the
+            # card: the board signs in and reads the page again (scrape()).
+            logger.info(f"[indeed] Job page {key} sent to sign-in (from={redirect_reason(landed) or '?'}).")
+            self._pending.pop(key, None)
+            self._signin_jobs[key] = job
+            self.signin_url = self.signin_url or f"{_BASE_URL}/viewjob?jk={key}"
+            return
+
         pause = random.uniform(1.5, 3.0)  # human-like pacing
         timing.record("indeed", "human_delay", pause, {"jobkey": key[:16]})
         await asyncio.sleep(pause)
-        try:
-            await _bounce_back(page)
-        except Exception:
-            pass
 
         try:
             html = await page.content()
@@ -598,11 +619,23 @@ class IndeedJobSpider(Spider):
             yield job
 
 
-def scrape(selectors: dict, cdp_url: str, health: ScrapeHealth | None = None, on_job=None) -> dict:
+def keep_cards(jobs: list[dict]) -> list[dict]:
+    """Search cards saved without their job page (the snippet stays the description)."""
+    for job in jobs:
+        job["extra"]["detail_status"] = "unavailable"
+    return jobs
+
+
+def scrape(selectors: dict, cdp_url: str, health: ScrapeHealth | None = None, on_job=None,
+           keep_signin_cards: bool = True) -> dict:
     """Run the spider. Returns {'items': [...], 'logged_out': bool,
-    'blocked': bool} (mirrors the LinkedIn scrape contract).
+    'blocked': bool, 'signin_jobs': [...], 'signin_url': str} (mirrors the
+    LinkedIn scrape contract).
 
     `on_job(job)` is called for each job as soon as its detail page is read.
+    Jobs whose page went to sign-in are kept as search cards in `items` when
+    `keep_signin_cards` (a failed `detail_description` check, as before); else
+    they come back in `signin_jobs` for the board to read after signing in.
     """
     spider = IndeedJobSpider(selectors=selectors, cdp_url=cdp_url)
     spider.on_job = on_job
@@ -622,6 +655,13 @@ def scrape(selectors: dict, cdp_url: str, health: ScrapeHealth | None = None, on
         failed = len(spider._pending)
         spider.health.check("detail_fetch", not failed,
                             f"{failed}/{len(spider._queued)} requested detail pages never completed; search cards were retained.")
+    signin = list(spider._signin_jobs.values())
+    if signin and keep_signin_cards:
+        items.extend(keep_cards(signin))
+        spider.health.check("detail_description", False,
+                            f"{len(signin)}/{len(spider._queued)} job pages went to Indeed's sign-in page; "
+                            "the search snippets were kept.")
+        signin = []
     spider.health.report()
     logger.info(
         f"[indeed] {len(items)} item(s) scraped in {result.stats.elapsed_seconds:.1f}s"
@@ -631,4 +671,6 @@ def scrape(selectors: dict, cdp_url: str, health: ScrapeHealth | None = None, on
         "listings": getattr(spider, "listings", {}),
         "logged_out": spider._logged_out,
         "blocked": spider._blocked,
+        "signin_jobs": signin,
+        "signin_url": spider.signin_url if signin else "",
     }

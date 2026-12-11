@@ -218,6 +218,7 @@ def verify(directory):
     pending = copy.deepcopy(cards[0])
     fake_spider = SimpleNamespace(_pending={pending["external_id"]: pending}, _logged_out=False,
         _blocked=False, _queued={pending["external_id"]}, health=ScrapeHealth("indeed"),
+        _signin_jobs={}, signin_url="",
         start=lambda: SimpleNamespace(items=[], stats=SimpleNamespace(elapsed_seconds=0)))
     fake_spider.health.check("search_fetch", True)
     with patch.object(indeed, "IndeedJobSpider", return_value=fake_spider), patch.object(telegram, "notify_failure", return_value=True) as alert:
@@ -226,7 +227,40 @@ def verify(directory):
         indeed.scrape({}, "unused")
         assert alert.call_count == 1 and "detail_fetch" in alert.call_args.args[1]
     assert len(recovered) == 1 and recovered[0]["extra"]["detail_status"] == "fetch_failed"
-    print("PASS Indeed old/current layouts, salary/types, snippet flags, failed-detail recovery")
+
+    # A job page sent to Indeed's sign-in is held (not saved, not a parse
+    # failure) and the rest of the run goes on; scrape() keeps its card or
+    # hands it to the board for a sign-in.
+    class SigninPage:
+        url = ("https://secure.indeed.com/auth?hl=en_US&service=my&co=US&continue2="
+               "https%3A%2F%2Feg.indeed.com%2Fviewjob%3Fjk%3Dabc&from=bot-detection-anonymous")
+        async def content(self): raise AssertionError("a sign-in page is not read as a job page")
+    held_card = copy.deepcopy(cards[1])
+    key = held_card["external_id"]
+    stored = []
+    spider_state = SimpleNamespace(_pending={key: held_card}, _signin_jobs={}, signin_url="", _detail_jobs={},
+                                   health=ScrapeHealth("indeed"), on_job=stored.append)
+    asyncio.run(indeed.IndeedJobSpider.scan_detail_page(spider_state, SigninPage(), key=key))
+    assert spider_state._signin_jobs == {key: held_card} and not spider_state._pending and not stored
+    assert spider_state.signin_url == f"https://eg.indeed.com/viewjob?jk={key}" and not spider_state.health.checks
+    for keep in (False, True):
+        card = copy.deepcopy(held_card)
+        fake_spider = SimpleNamespace(_pending={}, _logged_out=False, _blocked=False, _queued={key},
+            health=ScrapeHealth("indeed"), _signin_jobs={key: card}, signin_url=f"https://eg.indeed.com/viewjob?jk={key}",
+            start=lambda: SimpleNamespace(items=[], stats=SimpleNamespace(elapsed_seconds=0)))
+        fake_spider.health.check("search_fetch", True)
+        with patch.object(indeed, "IndeedJobSpider", return_value=fake_spider), \
+                patch.object(telegram, "notify_failure", return_value=True):
+            result = indeed.scrape({}, "unused", keep_signin_cards=keep)
+        if keep:
+            assert [job["extra"]["detail_status"] for job in result["items"]] == ["unavailable"]
+            assert not result["signin_jobs"] and result["signin_url"] == ""
+            assert not fake_spider.health.checks["detail_description"]["good"]
+        else:
+            assert not result["items"] and result["signin_jobs"] == [card] and "detail_description" not in fake_spider.health.checks
+            assert result["signin_url"].endswith(key) and "detail_status" not in card["extra"]
+    print("PASS Indeed old/current layouts, salary/types, snippet flags, failed-detail recovery, "
+          "job pages sent to sign-in held for the board")
 
     verify_linkedin_api_parsing()
 
@@ -665,7 +699,7 @@ def verify(directory):
         for module, cls in ((li_board, li_board.LinkedInBoard), (wu_board, wu_board.WuzzufBoard), (in_board, in_board.IndeedBoard)):
             for healthy in (False, True):
                 # Called within this iteration, so the loop variables are current.
-                def fake_scrape(selectors, cdp_url, health, on_job=None):
+                def fake_scrape(selectors, cdp_url, health, on_job=None, **_options):
                     health.check("search_fetch", True)
                     health.check("search_structure", healthy, "Simulated incomplete page")  # noqa: B023
                     items = [dict(base, source=cls.name, external_id="status-test-" + str(healthy))]  # noqa: B023
@@ -1398,7 +1432,7 @@ def verify_person_wait():
     for cls, flag in ((indeed_board.IndeedBoard, "logged_out"), (linkedin_board.LinkedInBoard, "needs_login")):
         for waits in (True, False):
             board, record, calls = cls(), Record(), []
-            def spider(cdp, _calls=calls):
+            def spider(cdp, _calls=calls, **_options):
                 _calls.append(cdp)
                 first = len(_calls) == 1
                 return SimpleNamespace(status="ok", error=""), {
@@ -2139,29 +2173,80 @@ def verify_direct_search():
         assert reset.call_count == 0
     # Indeed: one search load per run; the login check only after a logged-out landing.
     import boards.indeed as in_board
-    def indeed_with(results, login_ok=True):
+    def indeed_with(results, login_ok=True, person=False):
         board = in_board.IndeedBoard()
         queue = list(results)
-        board._spider = lambda cdp: (calls.append("spider"), (SimpleNamespace(status="ok", error=""), queue.pop(0)))[1]
-        board._login_check = lambda cdp: (calls.append("login"), login_ok)[1]
+
+        def spider(cdp, keep_signin_cards=True):
+            calls.append(f"spider keep={keep_signin_cards}")
+            return Health(), queue.pop(0)
+
+        def login_check(cdp, url=in_board.INDEED_SEARCH_URL):
+            calls.append(f"login {url}")
+            board.waited_for_person = lambda: person
+            return login_ok
+        board._spider, board._login_check = spider, login_check
+        board.finish_scrape = lambda record, health, items, listings=None: (
+            saved.extend(items), record.finish(health.status), len(items))[2]
         return board
-    fine = {"items": [], "listings": {}, "logged_out": False, "blocked": False}
+
+    class Health(SimpleNamespace):
+        def __init__(self):
+            super().__init__(checks={})
+        def check(self, name, good, detail=""):
+            self.checks[name] = (good, detail)
+        @property
+        def status(self):
+            return "ok" if all(good for good, _ in self.checks.values()) else "degraded"
+    saved = []
+    fine = {"items": [], "listings": {}, "logged_out": False, "blocked": False, "signin_jobs": [], "signin_url": ""}
     out = dict(fine, logged_out=True)
+    search = in_board.INDEED_SEARCH_URL
     with patch.object(in_board.login, "clear_episode_flags") as cleared, \
-            patch.object(in_board.login, "mark_logged_out") as expired:
+            patch.object(in_board.login, "mark_logged_out") as expired, \
+            patch.object(in_board.login, "can_sign_in", return_value=True):
         calls.clear(); record = Record()
         indeed_with([fine]).scrape("cdp", record)
-        assert calls == ["spider"] and record.status == "ok" and cleared.call_count == 1
+        assert calls == ["spider keep=False"] and record.status == "ok" and cleared.call_count == 1
         calls.clear(); record = Record()
         indeed_with([out, fine]).scrape("cdp", record)
-        assert calls == ["spider", "login", "spider"] and record.status == "ok"
+        assert calls == ["spider keep=False", f"login {search}", "spider keep=True"] and record.status == "ok"
         calls.clear(); record = Record()
         indeed_with([out], login_ok=False).scrape("cdp", record)
-        assert calls == ["spider", "login"] and record.status == "login_failed"
+        assert calls == ["spider keep=False", f"login {search}"] and record.status == "login_failed"
         calls.clear(); record = Record()
         indeed_with([out, out]).scrape("cdp", record)
         assert record.status == "session_expired" and expired.call_count == 1
-    print("PASS LinkedIn/Indeed straight to search: session proven on the search page; login check only when signed out")
+
+        # Job pages sent to sign-in while the search page loaded (the first sign
+        # of a dropped session): sign in from such a page, then read them.
+        def held():
+            card = {"external_id": "abc", "description": "snippet", "extra": {"description_source": "search_snippet"}}
+            return dict(fine, signin_jobs=[card], signin_url="https://eg.indeed.com/viewjob?jk=abc")
+        read = dict(fine, items=[{"external_id": "abc", "description": "full text", "extra": {}}])
+        calls.clear(); saved.clear(); cleared.reset_mock(); record = Record()
+        indeed_with([held(), read]).scrape("cdp", record)
+        assert calls == ["spider keep=False", "login https://eg.indeed.com/viewjob?jk=abc", "spider keep=True"], calls
+        assert [job["description"] for job in saved] == ["full text"] and record.status == "ok" and cleared.call_count == 1
+        # A failed sign-in keeps the cards (never lose a job), marked unavailable; the run is degraded.
+        calls.clear(); saved.clear(); record = Record()
+        indeed_with([held()], login_ok=False).scrape("cdp", record)
+        assert calls == ["spider keep=False", "login https://eg.indeed.com/viewjob?jk=abc"]
+        assert [(job["description"], job["extra"]["detail_status"]) for job in saved] == [("snippet", "unavailable")]
+        assert record.status == "degraded"
+        # Signed in after waiting for a person: the cycle closed without us, so
+        # nothing is saved; the cards are still new next cycle.
+        calls.clear(); saved.clear(); record = Record()
+        indeed_with([held()], person=True).scrape("cdp", record)
+        assert record.status == "signed_in" and not saved and len(calls) == 2
+    # No sign-in possible now (cooldown or no address): the spider keeps the cards itself.
+    with patch.object(in_board.login, "can_sign_in", return_value=False), \
+            patch.object(in_board.login, "clear_episode_flags"):
+        calls.clear(); record = Record()
+        indeed_with([fine]).scrape("cdp", record)
+        assert calls == ["spider keep=True"]
+    print("PASS LinkedIn/Indeed straight to search: session proven on the search page; login check only when signed out; "
+          "Indeed job pages sent to sign-in are read after signing in (cards kept if it fails)")
 
 
 def verify_browser_recovery():
@@ -2421,6 +2506,8 @@ def verify_current_fixtures():
         key = re.search(r"key ([0-9a-f]{16})", page).group(1)
         description, extra = ind._extract_detail(page, key)
         assert len(description) > 200 and extra.get("location"), (path.name, len(description), extra)
+        # Identity: the page's own URL names the job (preloadedVJData is null since 2026-12).
+        assert ind._extract_detail(page, "0" * 16) == ("", {}), path.name
 
     cards = li._parse_cards(json.loads((ROOT / "markup/linkedin/current_cards.json").read_text()))
     assert cards["ids"] and not cards["unidentified"], cards["outlines"]
