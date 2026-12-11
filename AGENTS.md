@@ -77,14 +77,18 @@ description, link, extra(dict), scraped_at`.
    (`core/browser.py:launch_cdp_chrome`) with `--remote-debugging-port` —
    never let scrapling launch it: playwright forces
    `--remote-debugging-pipe`, which DISABLES the HTTP DevTools endpoint
-   (localhost:9222 would serve nothing). Boards pass `cdp_url=` to every
-   session, and `install_cdp_default_context_patch()` replaces the cdp
-   branch of scrapling's `start()` to reuse `browser.contexts[0]` —
-   scrapling's own path calls `new_context()`, which is isolated from the
-   profile's cookies (would silently drop the LinkedIn session / Wuzzuf
-   cf_clearance every run). CAREFUL: after a `new_context()` call the
-   contexts list is reordered and index 0 becomes the ISOLATED one — grab
-   contexts[0] straight after `connect_over_cdp`. The container needs
+   (localhost:9222 would serve nothing). Boards build EVERY session with
+   `core.browser.cdp_session` / `async_cdp_session` = scrapling 0.5's
+   `RemoteSession(cdp_url, new_context=False)`, which borrows
+   `browser.contexts[0]` and applies no context options. Never
+   `new_context=True`: a new context is isolated from the profile's cookies
+   (would silently drop the LinkedIn session / Wuzzuf cf_clearance every
+   run). (On scrapling 0.4.15, until 2026-12-11,
+   `install_cdp_default_context_patch()` replaced scrapling's `start()` for
+   this.) Scrapling 0.5 drives Chrome through PATCHRIGHT: `page.evaluate`
+   runs in an isolated world by default (the page's own JS globals are
+   invisible there; DOM, cookies and `fetch` with the page's origin work —
+   LinkedIn's API calls verified on profile copies). The container needs
    `network_mode: host` because Chrome binds CDP to loopback and
    docker-proxy can't forward to a container-loopback listener.
 3. **Wuzzuf data comes from the SSR blob**, not just the DOM:
@@ -285,7 +289,11 @@ INDEED.md "Automatic sign-in code")), `HEADLESS`,
 (default false until a supervised live run), `NAUKRIGULF_SEARCH_URL`.
 
 ## Current state / how things were last verified
-- Runtime pins updated 2026-10-04: Scrapling 0.4.15, Playwright/Patchright 1.63.0.
+- Runtime pins updated 2026-12-11: Scrapling 0.5.3 (Patchright 1.64.4 drives
+  Chrome; Playwright 1.66.0 is only scrapling's dependency), Chrome 159, Python
+  3.14.11, every package at its newest release (requirements.lock). Each board ran
+  once on profile copies with the candidate before the deploy (docs/DEPLOYMENT.md).
+  Earlier: 2026-10-04 Scrapling 0.4.15, Playwright/Patchright 1.63.0.
   Scrapling now reuses tabs: keep page setup idempotent and diagnostics bounded.
   Sync/async CDP default-context cookies and live samples from all three boards
   passed upgrade checks. Upstream caps repeated Cloudflare solve attempts at
@@ -480,7 +488,8 @@ port and logins disabled — never the production profile directly.
   Oct 22 14:57 Cairo, solves 3-8s since; the cap guards a return). The real solver now runs
   against `core.browser._SolverView`, which caps that wait at
   `_CF_CLICK_IDLE_MS` (10s); the solver's own 10s clear-poll and retry follow
-  unchanged. Same bug in scrapling 0.5 (upstream #524): keep the cap there.
+  unchanged. Still uncapped in scrapling 0.5.3 although upstream #524 was closed
+  (the interactive click path calls `_wait_for_networkidle(page)`): keep the cap.
 - (Superseded 2026-10-24 by the API window, Gotchas #13:) LinkedIn scrolled
   once to start the list load and read listing times from the page's own
   job-cards API response. Indeed polls for its jobcards blob instead of a

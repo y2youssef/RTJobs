@@ -420,8 +420,9 @@ before building and stops on any finding. Analytics-only packages are in
 `requirements-analysis.txt` and dev tools (ruff) in `requirements-dev.txt`; the
 scraper image installs only `requirements.txt`.
 
-The 2026-10-04 runtime update pins Scrapling 0.4.15 and Playwright/Patchright
-1.63.0. Browser checks verified tab reuse, idempotent setup and persistent CDP
+Since 2026-12-11 the runtime is Scrapling 0.5.3 (Patchright 1.64.4) on Chrome 159
+and Python 3.14 (AGENTS.md "Current state"). The 2026-10-04 runtime update pinned
+Scrapling 0.4.15 and Playwright/Patchright 1.63.0. Browser checks verified tab reuse, idempotent setup and persistent CDP
 cookies; isolated live samples returned full descriptions on all three boards.
 The upstream Cloudflare retry fix is included, but those requests did not
 encounter a challenge, so they do not prove that every access block is resolved.
