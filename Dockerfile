@@ -3,7 +3,7 @@
 # serves the current Chrome, so installing it here changed Chrome silently on
 # any cold-cache build. Upgrading Chrome = building a new base and changing
 # this tag, then scripts/deploy.sh (its gate tests the new image first).
-ARG CHROME_BASE=rtjobs-chrome-base:151.0.7922.108
+ARG CHROME_BASE=rtjobs-chrome-base:159.0.8154.58
 FROM ${CHROME_BASE}
 
 # ---------------------------------------------------------------------------
