@@ -6,6 +6,8 @@
     "code_fallback": "a#auth-page-google-otp-fallback",
     "code_input": "input[autocomplete=\"one-time-code\"], input[inputmode=\"numeric\"]",
     "code_submit": "button[type=\"submit\"]",
-    "password": "input[type=\"password\"]"
+    "password": "input[type=\"password\"]",
+    "_signin_errors": "Texts of Indeed's own error on the sign-in form after the email step (rendered text, substring match). 'Something went wrong' seen 2026-12-11; the Arabic form is a guess (no Arabic capture yet).",
+    "signin_errors": ["Something went wrong", "حدث خطأ ما"]
   }
 }

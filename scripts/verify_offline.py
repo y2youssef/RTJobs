@@ -674,6 +674,7 @@ def verify(directory):
     verify_browser_launch()
     verify_reposts()
     verify_indeed_code_relay()
+    verify_indeed_signin_error()
     verify_db_lock_waits()
     verify_direct_search()
     verify_cloudflare_fast_path()
@@ -957,6 +958,147 @@ def verify_indeed_code_relay():
     assert "const SENDER = 'login@indeed.com';" in relay
     assert '"https://www.googleapis.com/auth/gmail.readonly"' in (ROOT / "scripts/indeed_code_relay/appsscript.json").read_text()
     print("PASS Indeed code relay: code read from the mailbox first, Telegram only as fallback with the reason")
+
+
+def verify_indeed_signin_error():
+    """Indeed's own error after the email step (2026-12-11 00:03: "Something
+    went wrong") is not reported as a layout change. It is the run-health check
+    `signin_refused`: quiet once, one alert on the 2nd in a row (the monitor
+    counts it instead of sending its own), closed by a sign-in that gets past
+    the email step or a good run, a failed send retried at the next refusal."""
+    from boards.base import load_board_selectors
+    from boards.indeed import login as indeed_login
+    from core import db, pipeline_monitor, scrape_health
+
+    class Element:
+        def __init__(self, page, selector):
+            self.page, self.selector = page, selector
+
+        @property
+        def first(self):
+            return self
+
+        def count(self):
+            return int(self.selector in self.page.present)
+
+        def click(self): pass
+        def fill(self, _value): pass
+        def type(self, *_args, **_kwargs): pass
+
+        def text_content(self):
+            return self.page.body + self.page.hidden
+
+        def inner_text(self, timeout=None):
+            self.page.timeouts.append(timeout)
+            return self.page.body
+
+        def wait_for(self, **_kwargs):
+            raise TimeoutError("code field never appears in these cases")
+
+    class SignInPage:
+        def __init__(self, body, hidden="", code_link=False):
+            self.body, self.hidden, self.timeouts = body, hidden, []
+            self.present = {"#email", "#go"} | ({"a#otp"} if code_link else set())
+
+        def locator(self, selector):
+            return Element(self, selector)
+
+        def wait_for_timeout(self, _ms): pass
+
+        def content(self):
+            return f"<html><body>{self.body}</body></html>"
+
+    markers = load_board_selectors("indeed")["login"]["signin_errors"]
+    sel = {"login": {"email": "#email", "email_submit": "#go", "code_fallback": "a#otp", "code_input": "#code",
+                     "signin_errors": markers}}
+    refused = "Email address * Something went wrong. Refresh the page and try again. Continue"
+    assert indeed_login.signin_error(refused, markers) == "Something went wrong"
+    assert indeed_login.signin_error("البريد الإلكتروني حدث خطأ ما. حدّث الصفحة", markers) == "حدث خطأ ما"
+    assert indeed_login.signin_error("Sign In | Indeed Accounts", markers) == ""
+
+    check = indeed_login.SIGNIN_CHECK
+
+    def fresh():
+        with db.get_db() as conn:
+            for table in ("scrape_health", "scrape_health_episodes"):
+                conn.execute(f"DELETE FROM {table} WHERE source='indeed' AND check_name=?", (check,))
+
+    def failing():
+        with db.get_db() as conn:
+            row = conn.execute("SELECT failing FROM scrape_health WHERE source='indeed' AND check_name=?",
+                               (check,)).fetchone()
+        return bool(row and row["failing"])
+
+    def refuse():
+        page = SignInPage(refused)
+        assert not indeed_login._do_login(page, sel)
+        assert page.timeouts == [2000], page.timeouts  # rendered text, short timeout
+
+    with patch.object(indeed_login, "INDEED_EMAIL", "user@example.com"), \
+            patch.object(indeed_login, "_land_on_signin", return_value=True), \
+            patch.object(indeed_login, "human_wait"), \
+            patch.object(indeed_login.markup, "save_snapshot", return_value="snap/login.html"), \
+            patch.object(indeed_login, "notify_failure", return_value=True) as board_alert, \
+            patch.object(scrape_health.telegram, "notify_failure", return_value=True) as alert:
+        fresh()
+        indeed_login.clear_episode_flags()
+        with db.get_db() as conn:  # the run the refusals happen in (for the monitor's view)
+            run_id = conn.execute("INSERT INTO runs (source, status, started_at, finished_at)"
+                                  " VALUES ('indeed', 'login_failed', ?, ?)", (db.now_str(), db.now_str())).lastrowid
+        refuse()
+        assert alert.call_count == 0 and failing(), alert.call_args  # one refusal: the next run just retries
+        refuse()
+        assert alert.call_count == 1 and alert.call_args.args[0] == "Indeed sign-in error", alert.call_args
+        assert "not a layout change" in alert.call_args.args[1] and alert.call_args.args[2] == "snap/login.html"
+        assert pipeline_monitor._board_alerted("indeed")  # the monitor's "2 failed runs" alert stays quiet
+        refuse()
+        assert alert.call_count == 1  # once per episode
+        indeed_login.clear_episode_flags()  # a good Indeed run closes the episode
+        assert not failing() and alert.call_count == 1
+
+        # A sign-in that gets past the email step closes it too (here the code
+        # field then never shows: that alert is the board's own, unchanged).
+        fresh()
+        refuse()
+        assert failing()
+        assert not indeed_login._do_login(SignInPage("Email address * Continue", code_link=True), sel)
+        assert not failing() and board_alert.call_args.args[0] == "Indeed code field missing", board_alert.call_args
+        refuse()
+        assert alert.call_count == 1  # a new episode starts quiet
+
+        # A failed send is retried at the next refusal, then sent only once.
+        fresh()
+        alert.return_value = False
+        refuse()
+        refuse()
+        assert alert.call_count == 2  # tried, not delivered
+        alert.return_value = True
+        refuse()
+        assert alert.call_count == 3  # retried and delivered
+        refuse()
+        assert alert.call_count == 3
+
+        # An error while recording the refusal is logged as that, not as a click failure.
+        with patch.object(indeed_login, "_report_signin", side_effect=sqlite3.OperationalError("database is locked")), \
+                patch.object(indeed_login.logger, "warning") as warn:
+            refuse()
+        messages = [str(c.args[0]) for c in warn.call_args_list]
+        assert any("recording it failed" in m for m in messages), messages
+        assert not any("Code-fallback click failed" in m for m in messages), messages
+
+        # No code link and no visible error (only a hidden template): still the
+        # layout alert, at once.
+        layout_before = board_alert.call_count
+        assert not indeed_login._do_login(SignInPage("Email address * Continue", hidden="Something went wrong"), sel)
+        assert board_alert.call_count == layout_before + 1, board_alert.call_args
+        assert board_alert.call_args.args[0] == "Indeed login layout changed", board_alert.call_args
+        assert alert.call_count == 3
+        fresh()
+        with db.get_db() as conn:
+            conn.execute("DELETE FROM runs WHERE id=?", (run_id,))
+    indeed_login.clear_episode_flags()
+    print("PASS Indeed sign-in error: a run-health check, not a layout change; one alert per episode, "
+          "monitor stays quiet, failed sends retried")
 
 
 def verify_browser_launch():
