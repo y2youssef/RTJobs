@@ -576,3 +576,19 @@ scrapling contract, Chrome 151.0.7922.108), switched 03:58:51, verified
 `rtjobs-scraper:production-314fe99-20261211-0356`; rollback target
 `rtjobs-scraper:rollback-20261211-0356` (= 2c4a132). Schema unchanged.
 
+## 2026-12-11 14:46 Cairo: Indeed job pages sent to sign-in (`b439261`)
+Merges `indeed/job-page-signin` (`2422a3f`). Why: Indeed jobs whose job page went
+to `secure.indeed.com/auth` (from=bot-detection-anonymous) while the search page
+still loaded were saved with only their search snippet: 13% of Indeed jobs
+Dec 6-10, 31% Dec 1-10. The board now signs in from such a page and reads them
+(INDEED.md "Job pages sent to sign-in"). Also: the job-page identity check uses
+the page's own URL (preloadedVJData has been null since 2026-12), and
+`_initialData` is no longer parsed where `_rootProps` exists (a warning on every
+job page).
+
+`scripts/deploy.sh` on the PC, first run: gate passed (51 checks, scrapling
+contract, Chrome 151.0.7922.108), switched 14:46:46, verified 14:48:34 (all four
+boards ok/ok). Image `rtjobs-scraper:production-b439261-20261211-1441`; rollback
+target `rtjobs-scraper:rollback-20261211-1441` (= 314fe99). Schema unchanged.
+Check after a few days: Indeed `detail_status: unavailable` per day.
+
