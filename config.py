@@ -60,6 +60,14 @@ BOARDS_PARALLEL = os.environ.get("BOARDS_PARALLEL", "true").lower() == "true"
 BOARD_TIME_BUDGET_SECONDS = int(os.environ.get("BOARD_TIME_BUDGET_SECONDS", "300"))
 if BOARD_TIME_BUDGET_SECONDS < 60:
     raise ValueError("BOARD_TIME_BUDGET_SECONDS must be at least 60")
+# How long Chrome may take to open its DevTools endpoint before the run fails
+# ("Chrome CDP endpoint never came up"); counted BEFORE the board's time budget.
+# On the PC's shared HDD about a third of cycles start Chrome slowly (Dec 5-11:
+# average ~6.5 s, many 20-30 s, all four boards at once). With 30 s, 1-6 runs a
+# day failed, 22 on 2026-12-11 (10 of them in one hour), each a lost run + alert.
+CHROME_START_TIMEOUT_SECONDS = float(os.environ.get("CHROME_START_TIMEOUT_SECONDS", "60"))
+if CHROME_START_TIMEOUT_SECONDS <= 0:
+    raise ValueError("CHROME_START_TIMEOUT_SECONDS must be positive")
 
 # Kill stray chrome processes before starting (container-only safety net)
 KILL_CHROME_ON_START = os.environ.get("KILL_CHROME_ON_START", "false").lower() == "true"

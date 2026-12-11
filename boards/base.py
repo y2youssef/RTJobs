@@ -5,7 +5,7 @@ import json
 import os
 from abc import ABC, abstractmethod
 
-from config import (BOARD_TIME_BUDGET_SECONDS, CHROME_DEBUG_PORT, HEADLESS,
+from config import (BOARD_TIME_BUDGET_SECONDS, CHROME_DEBUG_PORT, CHROME_START_TIMEOUT_SECONDS, HEADLESS,
                     KILL_CHROME_ON_START, MARKUP_DIR)
 from core import board_budget
 from core.board_budget import BoardTimeout, time_budget
@@ -166,7 +166,7 @@ class JobBoard(ABC):
                 return 0
             install_cloudflare_fast_path()
             with chrome_session(self.profile_dir, CHROME_DEBUG_PORT + self.port_offset, headless=HEADLESS,
-                                clean_locks=KILL_CHROME_ON_START) as cdp:
+                                timeout=CHROME_START_TIMEOUT_SECONDS, clean_locks=KILL_CHROME_ON_START) as cdp:
                 try:
                     with time_budget(BOARD_TIME_BUDGET_SECONDS):
                         new_count = self.scrape(cdp, record)

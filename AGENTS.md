@@ -448,6 +448,12 @@ Set dummy env before importing config in test scripts:
   is replaced in one step (temp file + `os.replace`, 2026-10-24): a truncating
   write let the parent read `{}` at the end of a person wait, count the whole
   wait as active time and kill the board right after the solve.
+- Chrome gets `CHROME_START_TIMEOUT_SECONDS` (60, was 30 until 2026-12-11) to open
+  its DevTools endpoint, BEFORE the budget starts; past it the run fails "Chrome
+  CDP endpoint never came up". On the PC's shared HDD a third of cycles start
+  Chrome slowly (all boards at once, many 20-30 s); with 30 s, 22 runs failed on
+  2026-12-11. The parent's outside kill limit (`main._child_limit`) is budget +
+  start limit + 60 s grace, so a slow start never eats the grace.
 - A wait for a PERSON never holds the cycle (branch `reliability/person-wait`,
   2026-10-10, live 2026-10-24; the night of Oct 9-10 twelve 10-min Indeed code waits froze every
   board for 130 min). The parent sees `paused_since` in the child's budget file

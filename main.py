@@ -34,7 +34,7 @@ from boards.naukrigulf import NaukriGulfBoard
 from boards.base import report_run_checks
 from core import browser, db, login_state, timing
 from core.log import setup_logging
-from config import (BOARD_TIME_BUDGET_SECONDS, BOARDS_PARALLEL, CHROME_DEBUG_PORT, DB_PATH,
+from config import (BOARD_TIME_BUDGET_SECONDS, BOARDS_PARALLEL, CHROME_DEBUG_PORT, CHROME_START_TIMEOUT_SECONDS, DB_PATH,
                     ENRICHMENT_ENABLED, SCRAPE_INTERVAL_MINUTES)
 from core import board_budget
 
@@ -284,6 +284,16 @@ def _run_one_board(board_cls) -> tuple[int, bool]:
 _KILL_GRACE_SECONDS = 60
 
 
+def _child_limit() -> float:
+    """Active seconds after spawn before the parent stops a board from outside.
+
+    The child's budget starts only once its Chrome is up, up to
+    CHROME_START_TIMEOUT_SECONDS after spawn, so that start time is added
+    before the grace (with a 30 s start limit it used to eat half the grace).
+    """
+    return BOARD_TIME_BUDGET_SECONDS + CHROME_START_TIMEOUT_SECONDS + _KILL_GRACE_SECONDS
+
+
 def _budget_file(name: str) -> str:
     return f"{DB_PATH}.{name}.budget"
 
@@ -327,7 +337,7 @@ def _run_parallel(boards: list) -> bool:
             started[cls.name] = time.time()
             _children.append(procs[cls.name])
         logger.info("Running boards in parallel: %s", ", ".join(procs))
-        limit = BOARD_TIME_BUDGET_SECONDS + _KILL_GRACE_SECONDS
+        limit = _child_limit()
         while any(proc.poll() is None and name not in _detached for name, proc in procs.items()):
             for name, proc in procs.items():
                 if proc.poll() is not None or name in _detached or name in timed_out:
@@ -368,7 +378,7 @@ def _run_parallel(boards: list) -> bool:
 def _tend_detached():
     """Reap waiting boards that finished; stop one that blew its budget
     (the person wait itself is paused time and never counts)."""
-    limit = BOARD_TIME_BUDGET_SECONDS + _KILL_GRACE_SECONDS
+    limit = _child_limit()
     for name, entry in list(_detached.items()):
         proc = entry["proc"]
         if proc.poll() is not None:

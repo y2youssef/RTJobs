@@ -705,7 +705,10 @@ def verify(directory):
                     items = [dict(base, source=cls.name, external_id="status-test-" + str(healthy))]  # noqa: B023
                     return {"items": items, "listings": {}, "login_redirect": False, "logged_out": False, "blocked": False}
                 with ExitStack() as case:
-                    case.enter_context(patch.object(board_base, "chrome_session", side_effect=lambda *a, **kw: nullcontext("unused")))
+                    def fake_chrome(*_args, **kwargs):
+                        assert kwargs["timeout"] == board_base.CHROME_START_TIMEOUT_SECONDS == 60, kwargs
+                        return nullcontext("unused")
+                    case.enter_context(patch.object(board_base, "chrome_session", side_effect=fake_chrome))
                     case.enter_context(patch.object(module.scraper, "scrape", side_effect=fake_scrape))
                     if cls.name != "wuzzuf":
                         case.enter_context(patch.object(module, "cdp_session", LoggedInSession))
@@ -1364,7 +1367,7 @@ def verify_first_page_and_schedule():
     plan.update(linkedin=(0.2, 0), wuzzuf=(0.2, 0), indeed=(3600, 0))
     killed_groups = []
     with patch.object(entry, "_spawn_board", side_effect=spawn), patch.object(entry, "BOARD_TIME_BUDGET_SECONDS", 0), \
-            patch.object(entry, "_KILL_GRACE_SECONDS", 0.5), \
+            patch.object(entry, "_KILL_GRACE_SECONDS", 0.5), patch.object(entry, "CHROME_START_TIMEOUT_SECONDS", 0), \
             patch.object(entry.subprocess, "run", return_value=SimpleNamespace(stdout="424242\n")), \
             patch.object(entry.os, "killpg", side_effect=lambda pid, sig: killed_groups.append(pid)), \
             patch.object(entry, "report_run_checks") as alert:
@@ -1602,7 +1605,7 @@ def verify_person_wait():
     plans.update(indeed=[(1.5, 60)])
     killed = []
     with patch.object(entry, "_spawn_board", side_effect=spawn), patch.object(entry, "BOARD_TIME_BUDGET_SECONDS", 0), \
-            patch.object(entry, "_KILL_GRACE_SECONDS", 1.0), \
+            patch.object(entry, "_KILL_GRACE_SECONDS", 1.0), patch.object(entry, "CHROME_START_TIMEOUT_SECONDS", 0), \
             patch.object(entry.subprocess, "run", return_value=SimpleNamespace(stdout="")), \
             patch.object(entry, "report_run_checks", side_effect=lambda name, checks: killed.append(time.time())):
         assert entry._run_parallel(boards[2:]) is False and "indeed" in entry._detached
