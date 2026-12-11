@@ -1,0 +1,601 @@
+{
+ "data": {
+  "metadata": {
+   "geoUrn": "urn:li:fsd_geo:106155005",
+   "origin": "JOB_SEARCH_PAGE_JOB_FILTER",
+   "title": {
+    "text": "Jobs in Egypt",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.search.JobSearchMetadata"
+  },
+  "entityUrn": "urn:li:collectionResponse:9NhjUiHT+AmstSGrrWAlDXZtQW0UKcZp1RZPXDA4K60=",
+  "elements": [
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4501075591,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4498339486,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4380898521,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4500605654,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4501096019,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4501070783,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4499784541,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4501085106,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "inlineResultCard": {
+      "description": {
+       "text": "We’ve found more results that may interest you and share similar criteria with your search.",
+       "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+      },
+      "$type": "com.linkedin.voyager.dash.jobs.InlineResultCard"
+     }
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   },
+   {
+    "jobCardUnion": {
+     "*jobPostingCard": "urn:li:fsd_jobPostingCard:(4498791803,SEMANTIC_SEARCH)"
+    },
+    "$type": "com.linkedin.voyager.dash.jobs.JobCard"
+   }
+  ],
+  "paging": {
+   "total": 10,
+   "count": 25,
+   "start": 0,
+   "links": [],
+   "$type": "com.linkedin.restli.common.CollectionMetadata"
+  },
+  "$type": "com.linkedin.restli.common.CollectionResponse"
+ },
+ "included": [
+  {
+   "entityUrn": "urn:li:fsd_geo:106155005",
+   "$type": "com.linkedin.voyager.dash.common.Geo"
+  },
+  {
+   "repostedJob": false,
+   "title": "Senior Associate",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_PREMIUM",
+   "entityUrn": "urn:li:fsd_jobPosting:4380898521"
+  },
+  {
+   "repostedJob": false,
+   "title": "IIHSE Country Ambassador – Egypt (Volunteer)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_PREMIUM",
+   "entityUrn": "urn:li:fsd_jobPosting:4498791803"
+  },
+  {
+   "repostedJob": false,
+   "title": "License Owner & Operator, Cairo",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_CREATE",
+   "entityUrn": "urn:li:fsd_jobPosting:4501096019"
+  },
+  {
+   "repostedJob": false,
+   "title": "Real Estate Sales Consultant",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_PREMIUM",
+   "entityUrn": "urn:li:fsd_jobPosting:4500605654"
+  },
+  {
+   "repostedJob": false,
+   "title": "Sales Associate",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_PREMIUM",
+   "entityUrn": "urn:li:fsd_jobPosting:4498339486"
+  },
+  {
+   "repostedJob": false,
+   "title": "Autisti C Cqc (1404111)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_CREATE",
+   "entityUrn": "urn:li:fsd_jobPosting:4499784541"
+  },
+  {
+   "repostedJob": false,
+   "title": "Account Assistant",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_PREMIUM_OFFLINE",
+   "entityUrn": "urn:li:fsd_jobPosting:4501085106"
+  },
+  {
+   "repostedJob": false,
+   "title": "Account Assistant",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_PREMIUM_OFFLINE",
+   "entityUrn": "urn:li:fsd_jobPosting:4501075591"
+  },
+  {
+   "repostedJob": false,
+   "title": "Facilities Supervisor - AMZL , Maintenance Engineering",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPosting",
+   "contentSource": "JOBS_PREMIUM_OFFLINE",
+   "entityUrn": "urn:li:fsd_jobPosting:4501070783"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4499784541,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "title": {
+    "text": "Real Estate Sales Consultant",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4500605654,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4500605654",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796950371000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    },
+    {
+     "text": {
+      "text": "Easy Apply",
+      "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+     },
+     "type": "EASY_APPLY_TEXT",
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "Real Estate Sales Consultant",
+   "primaryDescription": {
+    "text": "M Two Real Estate",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Alexandria, Egypt (On-site)",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4500605654"
+  },
+  {
+   "title": {
+    "text": "Senior Associate",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4380898521,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4380898521",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796952836000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    },
+    {
+     "text": {
+      "text": "Easy Apply",
+      "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+     },
+     "type": "EASY_APPLY_TEXT",
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "Senior Associate",
+   "primaryDescription": {
+    "text": "Ashraf Elsaeed",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Cairo, Cairo, Egypt (On-site)",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4380898521"
+  },
+  {
+   "title": {
+    "text": "IIHSE Country Ambassador – Egypt (Volunteer)  ",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4498791803,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4498791803",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796950463000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    },
+    {
+     "text": {
+      "text": "Easy Apply",
+      "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+     },
+     "type": "EASY_APPLY_TEXT",
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "IIHSE Country Ambassador – Egypt (Volunteer)",
+   "primaryDescription": {
+    "text": "IIHSE International Institute of Health Safety Environment",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Cairo, Egypt (Remote)",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4498791803"
+  },
+  {
+   "title": {
+    "text": "Sales Associate",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4498339486,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4498339486",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796952579000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    },
+    {
+     "text": {
+      "text": "Easy Apply",
+      "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+     },
+     "type": "EASY_APPLY_TEXT",
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "Sales Associate",
+   "primaryDescription": {
+    "text": "Jhedi",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Cairo, Egypt (Remote)",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4498339486"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4501096019,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4501085106,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "title": {
+    "text": "License Owner & Operator, Cairo",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4501096019,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4501096019",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796950321000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    },
+    {
+     "text": {
+      "text": "Easy Apply",
+      "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+     },
+     "type": "EASY_APPLY_TEXT",
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "License Owner & Operator, Cairo",
+   "primaryDescription": {
+    "text": "Stranger Soccer",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Cairo, Cairo, Egypt (On-site)",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4501096019"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4498339486,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4501075591,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4501070783,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "title": {
+    "text": "Account Assistant  ",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4501075591,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4501075591",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796952182000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "Account Assistant",
+   "primaryDescription": {
+    "text": "Amazon",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Cairo, Cairo, Egypt",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4501075591"
+  },
+  {
+   "title": {
+    "text": "Facilities Supervisor - AMZL , Maintenance Engineering  ",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4501070783,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4501070783",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796952181000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "Facilities Supervisor - AMZL , Maintenance Engineering",
+   "primaryDescription": {
+    "text": "Amazon",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Cairo, Cairo, Egypt",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4501070783"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4498791803,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4380898521,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "title": {
+    "text": "Autisti C Cqc (1404111)",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4499784541,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4499784541",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796953066000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "Autisti C Cqc (1404111)",
+   "primaryDescription": {
+    "text": "Euspert",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Alexandria, Alexandria, Egypt (On-site)",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4499784541"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4500605654,JOB_DETAILS)",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard"
+  },
+  {
+   "title": {
+    "text": "Account Assistant  ",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "entityUrn": "urn:li:fsd_jobPostingCard:(4501085106,SEMANTIC_SEARCH)",
+   "*jobPosting": "urn:li:fsd_jobPosting:4501085106",
+   "footerItems": [
+    {
+     "type": "LISTED_DATE",
+     "timeAt": 1796952182000,
+     "$type": "com.linkedin.voyager.dash.jobs.JobPostingCardFooterItem"
+    }
+   ],
+   "jobPostingTitle": "Account Assistant",
+   "primaryDescription": {
+    "text": "Amazon",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingCard",
+   "secondaryDescription": {
+    "text": "Cairo, Cairo, Egypt",
+    "$type": "com.linkedin.voyager.dash.common.text.TextViewModel"
+   },
+   "jobPostingUrn": "urn:li:fsd_jobPosting:4501085106"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4501096019",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4501070783",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4380898521",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4499784541",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4501085106",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4501075591",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4500605654",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4498339486",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingVerification:4498791803",
+   "$type": "com.linkedin.voyager.dash.jobs.JobPostingVerification"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4500605654",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4499784541",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4498791803",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4501070783",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4501096019",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4501075591",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4380898521",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4501085106",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobSeekerJobState:4498339486",
+   "$type": "com.linkedin.voyager.dash.jobs.JobSeekerJobState"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4380898521",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4501096019",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4501070783",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4498791803",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4500605654",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4499784541",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4498339486",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4501085106",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_jobPostingRelevanceFeedback:urn:li:fsd_jobPosting:4501075591",
+   "$type": "com.linkedin.voyager.dash.jobs.feedback.JobPostingRelevanceFeedback"
+  },
+  {
+   "entityUrn": "urn:li:fsd_company:1586",
+   "$type": "com.linkedin.voyager.dash.organization.Company"
+  },
+  {
+   "entityUrn": "urn:li:fsd_company:72416878",
+   "$type": "com.linkedin.voyager.dash.organization.Company"
+  },
+  {
+   "entityUrn": "urn:li:fsd_company:109696978",
+   "$type": "com.linkedin.voyager.dash.organization.Company"
+  },
+  {
+   "entityUrn": "urn:li:fsd_company:112231500",
+   "$type": "com.linkedin.voyager.dash.organization.Company"
+  },
+  {
+   "entityUrn": "urn:li:fsd_company:147084874",
+   "$type": "com.linkedin.voyager.dash.organization.Company"
+  },
+  {
+   "entityUrn": "urn:li:fsd_company:3757686",
+   "$type": "com.linkedin.voyager.dash.organization.Company"
+  }
+ ]
+}

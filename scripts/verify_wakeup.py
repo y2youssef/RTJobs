@@ -78,16 +78,16 @@ def main():
                     thread = threading.Thread(target=enrichment.run_worker, args=(client,stop,receiver))
                     thread.start()
                     try:
-                        assert waiting.wait(2) and not call.called, 'Running cycle must not dispatch'
+                        assert waiting.wait(20) and not call.called, 'Running cycle must not dispatch'
                         started = time.monotonic()
                         # Separate producer process exercises the actual shared-volume handoff.
                         subprocess.run([sys.executable, '-c', 'from core import db; db.finish_scrape_batch('+str(cycle)+')'],
-                                       cwd=ROOT, check=True, timeout=5)
-                        assert received.wait(2), 'Commit waited for the 60-second fallback'
-                        assert time.monotonic() - started < 3
+                                       cwd=ROOT, check=True, timeout=30)
+                        assert received.wait(20), 'Commit waited for the 60-second fallback'
+                        assert time.monotonic() - started < 20  # far below the 60 s fallback; a busy disk only slows it
                         assert call.call_count == 1
                     finally:
-                        receiver.stop(stop); thread.join(3)
+                        receiver.stop(stop); thread.join(20)
                         assert not thread.is_alive()
             print('PASS complete-cycle commit wakes idle classifier across processes without polling delay')
 
@@ -110,11 +110,11 @@ def main():
                      patch.object(wakeup,'notify',side_effect=notify), patch.object(telegram,'_send',side_effect=send) as transport:
                     thread=threading.Thread(target=delivery.run_worker,args=(stop,receiver));thread.start()
                     try:
-                        assert waiting.wait(2) and not transport.called
+                        assert waiting.wait(20) and not transport.called
                         db.finish_enrichment_batch([{'job_id':row['id'],'result':result,'input_hash':'instant-result'}], 'test', client.version)
-                        assert sent.wait(2), 'Ready results waited for the delivery fallback'
+                        assert sent.wait(20), 'Ready results waited for the delivery fallback'
                     finally:
-                        receiver.stop(stop);thread.join(3)
+                        receiver.stop(stop);thread.join(20)
                         assert not thread.is_alive()
                     assert transport.call_count == 1
             with db.get_db() as conn:
@@ -134,16 +134,16 @@ def main():
                      patch.object(enrichment,'process_batch',side_effect=process), patch.object(wakeup,'notify',return_value=False):
                     thread=threading.Thread(target=enrichment.run_worker,args=(client,stop,receiver));thread.start()
                     try:
-                        assert waiting.wait(2)
+                        assert waiting.wait(20)
                         db.finish_scrape_batch(missed)
-                        assert received.wait(2), 'Missed hint stranded SQLite work'
+                        assert received.wait(20), 'Missed hint stranded SQLite work'
                     finally:
-                        stop.set();thread.join(3)
+                        stop.set();thread.join(20)
                         assert not thread.is_alive()
                 # Stop a real long wait promptly through its own local hint.
                 stop=threading.Event()
                 thread=threading.Thread(target=receiver.wait,args=(stop,60));thread.start()
-                receiver.stop(stop);thread.join(2)
+                receiver.stop(stop);thread.join(20)
                 assert not thread.is_alive()
             print('PASS missed-notification fallback and immediate shutdown while waiting')
 

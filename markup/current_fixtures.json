@@ -1,0 +1,13 @@
+{
+ "captured_at_utc": "2026-12-11 01:38:28",
+ "files": [
+  "markup/indeed/current_detail_1.html",
+  "markup/indeed/current_detail_2.html",
+  "markup/indeed/current_search.html",
+  "markup/linkedin/current_cards.json",
+  "markup/linkedin/current_posting_1.json",
+  "markup/linkedin/current_posting_1.key.json",
+  "markup/naukrigulf/current_search.json",
+  "markup/wuzzuf/current_search.html"
+ ]
+}

@@ -57,7 +57,11 @@ docker build -q -t "$candidate" . >/dev/null
 # --- 3. Gate ----------------------------------------------------------------
 log "Gate: offline suite inside the candidate (network off)"
 gate_log=$(mktemp /tmp/rtjobs-gate-XXXXXX.log)
-if ! docker run --rm --init --network none --entrypoint python "$candidate" scripts/verify_offline.py >"$gate_log" 2>&1; then
+# /tmp in RAM: the tests' SQLite files live there, and the gate tests the code,
+# not the disk. On the production PC's busy HDD single commits stalled for
+# seconds and failed timing checks with no bug (2026-12-06, twice).
+if ! docker run --rm --init --network none --tmpfs /tmp:rw,exec,size=1g --entrypoint python "$candidate" \
+        scripts/verify_offline.py >"$gate_log" 2>&1; then
     tail -n 25 "$gate_log"
     die "offline suite failed (full log: $gate_log); production untouched"
 fi

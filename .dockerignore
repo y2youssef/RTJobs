@@ -30,6 +30,7 @@ artifacts
 chromeprofile
 wuzzufprofile
 indeedprofile
+naukrigulfprofile
 LinkedInProfile
 login_retries.json
 
@@ -39,6 +40,9 @@ markup/*/snapshots
 # Untracked local analysis/app experiments (not part of scraper image)
 dataanalysis
 jobnetworkminiapp
+research
+routerlogs
+.claude
 
 # Legacy root artifacts (now removed, but guard against re-creation)
 example.html
