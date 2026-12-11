@@ -781,6 +781,10 @@ port and logins disabled — never the production profile directly.
   tests wait on events + gate on tmpfs ("Offline testing"), fresh `current_*`
   fixtures, Indeed sign-in refusal as a run-health check (PR #3, INDEED.md). Gate
   (51 checks, 2 min on the HDD) and both watched cycles passed on the first run.
+- 2026-12-11 14:46 Cairo: main `b439261` deployed (image
+  `production-b439261-20261211-1441`, rollback `rollback-20261211-1441` = 314fe99):
+  Indeed job pages sent to sign-in are read after signing in; job-page identity
+  from the page's own URL (INDEED.md). Gate and both watched cycles passed first run.
 
 ## Database lock waits (2026-12-06, `6153060`, live 13:47 Cairo)
 - Symptom: workers crashed on `sqlite3.OperationalError: database is locked` and
