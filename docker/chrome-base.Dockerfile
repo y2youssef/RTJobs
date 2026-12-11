@@ -6,8 +6,8 @@
 # (Dockerfile: ARG CHROME_BASE). Build or upgrade it with
 # scripts/build_chrome_base.sh, which tags it with the Chrome version it got.
 # The Python image is pinned by digest for the same reason.
-# python:3.13.18-slim (2026-11-28)
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+# Python 3.14 = the dev venv's version, so local tests and production run the same Python.
+FROM python:3.14.11-slim@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0
 
 # ---------------------------------------------------------------------------
 # Google Chrome stable (real_chrome=True requires the real binary) + Xvfb

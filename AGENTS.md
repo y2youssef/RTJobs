@@ -322,7 +322,7 @@ INDEED.md "Automatic sign-in code")), `HEADLESS`,
   400 trap and the post-submit OAuth wait).
 - LinkedIn: API window (Gotchas #13) live since 2026-10-24 08:12 (staging on
   copies first, 10/10 cycles ok); `posted_at` = listedAt in host local time.
-- Docker: python:3.13-slim + real Chrome + xvfb-run, `init: true`,
+- Docker: python:3.14-slim + real Chrome (base image, `scripts/build_chrome_base.sh`) + Xvfb, `init: true`,
   `network_mode: host` on the scraper; volumes `chrome_profile`,
   `wuzzuf_profile`, `scraper_data`; `./markup` bind-mounted to
   `/data/markup`.
