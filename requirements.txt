@@ -1,7 +1,8 @@
 # [fetchers] = the browser engines we use; [all] also installed scrapling's MCP
 # server and IPython shell (~93 MB, 25 packages), which nothing imports.
-scrapling[fetchers]==0.4.15
-playwright==1.63.0
-patchright==1.63.0
+# scrapling 0.5 drives Chrome through patchright; it still requires playwright.
+scrapling[fetchers]==0.5.3
+patchright==1.64.4
+playwright==1.66.0
 requests==2.34.2
-python-dotenv==1.2.2
+python-dotenv==1.2.4

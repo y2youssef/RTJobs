@@ -62,7 +62,6 @@ def capture(out: Path):
     telegram.notify_failure = lambda *a, **k: False
     telegram._send = lambda *a, **k: False
     db.init_db()
-    browser.install_cdp_default_context_patch()
     browser.install_cloudflare_fast_path()
     saved: dict[str, list[str]] = {}
 

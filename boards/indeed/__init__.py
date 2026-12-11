@@ -8,13 +8,12 @@ lands logged out, then the spider runs again (LinkedIn pattern).
 """
 
 import logging
-from scrapling.fetchers import StealthySession
 
 from boards.base import JobBoard
 from boards.indeed import login, scraper
 from config import INDEED_ENABLED, INDEED_PROFILE_DIR, INDEED_SEARCH_URL
 from core import timing
-from core.browser import patch_no_load_wait
+from core.browser import cdp_session, patch_no_load_wait
 from core.scrape_health import ScrapeHealth
 
 logger = logging.getLogger(__name__)
@@ -94,8 +93,8 @@ class IndeedBoard(JobBoard):
         def page_action(page):
             outcome["ok"] = login.ensure_logged_in(page, self.selectors)
 
-        with StealthySession(
-            cdp_url=cdp,
+        with cdp_session(
+            cdp,
             solve_cloudflare=True,
             timeout=120_000,
             page_setup=patch_no_load_wait,

@@ -46,13 +46,12 @@ import time
 from datetime import datetime
 from urllib.parse import parse_qs, urlsplit
 
-from scrapling.fetchers import AsyncStealthySession
 from scrapling.spiders import Request, Response, Spider
 
 from config import (LINKEDIN_SEARCH_URL, LINKEDIN_MAX_DETAILS_PER_RUN, LINKEDIN_MAX_WINDOW_PAGES,
                     LINKEDIN_NAVIGATION_TIMEOUT_SECONDS, LINKEDIN_NAVIGATION_RETRY_DELAY_SECONDS)
 from core import clock, db, timing
-from core.browser import patch_no_load_wait
+from core.browser import async_cdp_session, patch_no_load_wait
 from core.browser_diagnostics import BrowserDiagnostics
 from core.scrape_health import ScrapeHealth
 from core.log import configure_spider_logging
@@ -330,11 +329,11 @@ class LinkedInJobSpider(Spider):
     def configure_sessions(self, manager):
         manager.add(
             "stealth",
-            AsyncStealthySession(
-                cdp_url=self.cdp_url,
+            async_cdp_session(
+                self.cdp_url,
                 # disable_resources=False: scrapling's resource blocking installs
-                # page.route(), and Playwright disables Chrome's HTTP cache on any
-                # intercepted page (Gotchas #11).
+                # page.route(), and patchright/Playwright disable Chrome's HTTP
+                # cache on any intercepted page (Gotchas #11).
                 disable_resources=False,
                 timeout=LINKEDIN_NAVIGATION_TIMEOUT_SECONDS * 1000,
                 retries=2,

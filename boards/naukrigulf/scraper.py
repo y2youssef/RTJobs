@@ -21,12 +21,11 @@ import time
 from datetime import datetime
 
 from scrapling import Selector
-from scrapling.fetchers import AsyncStealthySession
 from scrapling.spiders import Request, Response, Spider
 
 from config import NAUKRIGULF_SEARCH_URL
 from core import clock, db, timing
-from core.browser import patch_no_load_wait
+from core.browser import async_cdp_session, patch_no_load_wait
 from core.scrape_health import ScrapeHealth
 
 logger = logging.getLogger(__name__)
@@ -153,8 +152,8 @@ class NaukriGulfJobSpider(Spider):
     def configure_sessions(self, manager):
         manager.add(
             "stealth",
-            AsyncStealthySession(
-                cdp_url=self.cdp_url,
+            async_cdp_session(
+                self.cdp_url,
                 # No resource blocking: interception disables Chrome's HTTP
                 # cache (Gotchas #11), and an app whose images/styles never
                 # load is one more automation signal for Akamai's sensor.

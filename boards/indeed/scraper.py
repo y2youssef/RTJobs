@@ -29,12 +29,11 @@ from datetime import datetime
 from functools import partial
 
 from scrapling import Selector
-from scrapling.fetchers import AsyncStealthySession
 from scrapling.spiders import Request, Response, Spider
 
 from config import INDEED_SEARCH_URL
 from core import clock, db, markup, timing
-from core.browser import patch_no_load_wait
+from core.browser import async_cdp_session, patch_no_load_wait
 from core.scrape_health import ScrapeHealth
 
 logger = logging.getLogger(__name__)
@@ -429,8 +428,8 @@ class IndeedJobSpider(Spider):
     def configure_sessions(self, manager):
         manager.add(
             "stealth",
-            AsyncStealthySession(
-                cdp_url=self.cdp_url,
+            async_cdp_session(
+                self.cdp_url,
                 solve_cloudflare=True,
                 timeout=120_000,
                 page_setup=patch_no_load_wait,

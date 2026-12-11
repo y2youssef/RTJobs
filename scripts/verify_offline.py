@@ -689,7 +689,7 @@ def verify(directory):
     # A completed browser/spider with failed data checks must record degraded,
     # while retaining valid partial results. Healthy empty/new runs remain ok.
     class LoggedInSession:
-        def __init__(self, **kwargs): self.action = kwargs["page_action"]
+        def __init__(self, cdp_url, **kwargs): self.action = kwargs["page_action"]
         def __enter__(self): return self
         def __exit__(self, *args): return False
         def fetch(self, *args, **kwargs): self.action(object())
@@ -708,7 +708,7 @@ def verify(directory):
                     case.enter_context(patch.object(board_base, "chrome_session", side_effect=lambda *a, **kw: nullcontext("unused")))
                     case.enter_context(patch.object(module.scraper, "scrape", side_effect=fake_scrape))
                     if cls.name != "wuzzuf":
-                        case.enter_context(patch.object(module, "StealthySession", LoggedInSession))
+                        case.enter_context(patch.object(module, "cdp_session", LoggedInSession))
                         case.enter_context(patch.object(module.login, "ensure_logged_in", return_value=True))
                     assert cls().run() == 1
                 with db.get_db() as conn:
@@ -794,9 +794,10 @@ def verify_reposts():
             patch.object(li.asyncio, "sleep", AsyncMock()):
         asyncio.run(spider.scan_window(LinkedInApiPage([(200, body)], {"4400000002": (404, None)})))
     assert spider.listings == {"4400000001": li._wall(listed), "4400000003": li._wall(listed)}
-    # LinkedIn must never intercept requests: Playwright disables the HTTP cache
-    # on routed pages and the ~3 MB app bundle then downloads every run (Oct 9).
-    with patch.object(li, "AsyncStealthySession") as session_cls:
+    # LinkedIn must never intercept requests: patchright/Playwright disable the
+    # HTTP cache on routed pages and the ~3 MB app bundle then downloads every
+    # run (Oct 9).
+    with patch.object(li, "async_cdp_session") as session_cls:
         spider.configure_sessions(MagicMock())
         assert session_cls.call_args.kwargs["disable_resources"] is False
     for source in (ROOT / "boards/linkedin").glob("*.py"):
@@ -1873,24 +1874,32 @@ def verify_linkedin_login():
 
 
 def verify_scrapling_contract_check():
-    """Our patches target one scrapling release; any other fails loudly."""
+    """Our patches target one scrapling release; any other fails loudly. Our
+    sessions borrow the profile's default context, with no context options."""
     import importlib.metadata
     from core import browser
     from scrapling.engines._browsers._stealth import StealthySession
     browser.verify_scrapling_contract()
-    with patch.object(importlib.metadata, "version", return_value="0.5.0"):
+    with patch.object(importlib.metadata, "version", return_value="0.4.15"):
         try:
             browser.verify_scrapling_contract()
             raise AssertionError("a different scrapling release must be refused")
         except RuntimeError as exc:
-            assert "scrapling 0.5.0 is installed" in str(exc)
-    with patch.object(StealthySession, "_initialize_context", None):
+            assert "scrapling 0.4.15 is installed" in str(exc)
+    with patch.object(StealthySession, "_detect_cloudflare", None):
         try:
             browser.verify_scrapling_contract()
             raise AssertionError("a missing internal must be refused")
         except RuntimeError as exc:
-            assert "StealthySession._initialize_context is missing" in str(exc)
-    print("PASS scrapling contract: version and every patched/called internal checked")
+            assert "StealthySession._detect_cloudflare is missing" in str(exc)
+    # Gotchas #2: a new context is isolated from the profile's cookies (every
+    # sign-in and clearance), and context options would change the fingerprint
+    # the sessions were established with. Building a session does not connect.
+    for session in (browser.cdp_session("http://127.0.0.1:1", solve_cloudflare=True),
+                    browser.async_cdp_session("http://127.0.0.1:1", timeout=60_000)):
+        assert session._config.new_context is False and session._owns_context is False
+        assert session._context_options == {}, session._context_options
+    print("PASS scrapling contract: version and every patched/called internal checked; default context only")
 
 
 def verify_clean_quit():
@@ -2035,8 +2044,8 @@ def verify_naukrigulf():
 
 
 def verify_cloudflare_fast_path():
-    """scrapling's solver waits up to 5s for network idle BEFORE looking for a
-    challenge; with the fast path a page without one skips it entirely."""
+    """scrapling's solver looks for a challenge for up to 5s before it gives
+    up; with the fast path a page without one skips it after two looks."""
     import asyncio
     from core.browser import install_cloudflare_fast_path
     from scrapling.engines._browsers._stealth import AsyncStealthySession, StealthySession
@@ -2047,6 +2056,7 @@ def verify_cloudflare_fast_path():
         def __init__(self, contents): self.contents, self.calls = list(contents), []
         def content(self): return self.contents.pop(0) if len(self.contents) > 1 else self.contents[0]
         def wait_for_timeout(self, ms): self.calls.append(("timeout", ms))
+        def frame(self, url=None): return None
     class AsyncPage(SyncPage):
         async def content(self): return SyncPage.content(self)
         async def wait_for_timeout(self, ms): self.calls.append(("timeout", ms))
@@ -2056,29 +2066,39 @@ def verify_cloudflare_fast_path():
         else:
             def idle(page, timeout=None): page.calls.append("networkidle")
         return SimpleNamespace(_detect_cloudflare=StealthySession._detect_cloudflare, _wait_for_networkidle=idle)
+    def solver_ran(page):
+        """The fast path waits only 1000 ms (its second look); the real
+        solver polls in 100 ms steps."""
+        return any(call != ("timeout", 1000) for call in page.calls)
     page = SyncPage([clean])
     assert StealthySession._cloudflare_solver(fake_session(), page) is None
-    assert page.calls == [("timeout", 1000)], "no challenge: two looks, no 5s network-idle wait"
-    page = SyncPage([challenge, clean])  # the real solver then finds it cleared
+    assert page.calls == [("timeout", 1000)], "no challenge: two looks, not the solver's 5s of polling"
+    page = SyncPage([challenge, clean])  # the real solver then finds none
     StealthySession._cloudflare_solver(fake_session(), page)
-    assert "networkidle" in page.calls, "a challenge goes to the real solver"
+    assert solver_ran(page), "a challenge goes to the real solver"
     page = AsyncPage([clean])
     assert asyncio.run(AsyncStealthySession._cloudflare_solver(fake_session(True), page)) is None
-    assert "networkidle" not in page.calls
+    assert not solver_ran(page)
     page = AsyncPage([clean, challenge, clean])  # appears right after DOMContentLoaded
     asyncio.run(AsyncStealthySession._cloudflare_solver(fake_session(True), page))
-    assert "networkidle" in page.calls, "the second look catches a late challenge"
+    assert solver_ran(page), "the second look catches a late challenge"
     class Broken(AsyncPage):
         async def content(self): raise RuntimeError("target closed")
-    page = Broken([clean])
+    page, reached = Broken([clean]), False
     try:
         asyncio.run(AsyncStealthySession._cloudflare_solver(fake_session(True), page))
     except RuntimeError:
-        pass
-    assert "networkidle" in page.calls, "unreadable page: let the real solver decide"
+        reached = True  # the fast path's own looks swallow it: the real solver raised
+    assert reached, "unreadable page: let the real solver decide"
     # Through the real solver's click path: its untimed post-click idle wait
-    # (the page default: 120s on Indeed) is capped; the 5s one is unchanged.
+    # (the page default: 120s on Indeed) is capped.
     from core.browser import _CF_CLICK_IDLE_MS
+    class Handle:
+        def bounding_box(self): return {"x": 0, "y": 0}
+        def dispose(self): pass
+    class AsyncHandle:
+        async def bounding_box(self): return {"x": 0, "y": 0}
+        async def dispose(self): pass
     class ClickPage(SyncPage):
         """A managed challenge that clears once the checkbox is clicked."""
         def __init__(self):
@@ -2086,15 +2106,14 @@ def verify_cloudflare_fast_path():
             self.mouse, self.idle = self, []
         def content(self): return clean if "click" in self.calls else challenge
         def click(self, x, y, **_kw): self.calls.append("click")
-        def frame(self, url=None): return None
-        def locator(self, _selector): return SimpleNamespace(last=SimpleNamespace(bounding_box=lambda: {"x": 0, "y": 0}))
+        def locator(self, _selector): return SimpleNamespace(last=SimpleNamespace(element_handles=lambda: [Handle()]))
     class AsyncClickPage(ClickPage):
         async def content(self): return ClickPage.content(self)
         async def wait_for_timeout(self, ms): self.calls.append(("timeout", ms))
         async def click(self, x, y, **_kw): self.calls.append("click")
         def locator(self, _selector):
-            async def box(): return {"x": 0, "y": 0}
-            return SimpleNamespace(last=SimpleNamespace(bounding_box=box))
+            async def handles(): return [AsyncHandle()]
+            return SimpleNamespace(last=SimpleNamespace(element_handles=handles))
     def click_session(asynchronous=False):
         if asynchronous:
             async def idle(page, timeout=None): page.idle.append(timeout)
@@ -2106,10 +2125,10 @@ def verify_cloudflare_fast_path():
                                _challenge_cleared=StealthySession._challenge_cleared, _wait_for_page_stability=stable)
     page = ClickPage()
     assert StealthySession._cloudflare_solver(click_session(), page) is None and "click" in page.calls
-    assert page.idle == [5000, _CF_CLICK_IDLE_MS], page.idle
+    assert page.idle == [_CF_CLICK_IDLE_MS], page.idle
     page = AsyncClickPage()
     assert asyncio.run(AsyncStealthySession._cloudflare_solver(click_session(True), page)) is None
-    assert "click" in page.calls and page.idle == [5000, _CF_CLICK_IDLE_MS], page.idle
+    assert "click" in page.calls and page.idle == [_CF_CLICK_IDLE_MS], page.idle
     print("PASS Cloudflare fast path: solver only for real challenges (two looks), retries untouched, post-click idle wait capped")
 
 
