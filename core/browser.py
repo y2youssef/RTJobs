@@ -11,18 +11,17 @@ Fix: patch the page instance via scrapling's documented page_setup hook
 The page is fully usable at that point; element waits (wait_for_selector /
 locator.wait_for) handle the rest.
 
-Both session flavors are supported: async sessions (AsyncStealthySession)
+Both session flavors are supported: async sessions (AsyncRemoteSession)
 await the page_setup result and their goto/wait_for_load_state, so the
 installed wrappers are coroutines there; sync sessions keep sync wrappers.
 
 CDP attach (live debugging / manual 2FA solves):
-Playwright always launches Chrome with --remote-debugging-pipe, which
-disables the HTTP DevTools endpoint — so port 9222 would never serve
-anything. Instead WE launch Chrome with --remote-debugging-port and let
-scrapling connect via cdp_url. But scrapling's cdp_url path calls
-browser.new_context(), which is isolated from the profile's default
-context (cookies/session are lost — verified empirically). The patch
-installed here swaps in the browser's default context instead.
+Playwright/patchright always launch Chrome with --remote-debugging-pipe,
+which disables the HTTP DevTools endpoint — so port 9222 would never serve
+anything. Instead WE launch Chrome with --remote-debugging-port and scrapling
+attaches via cdp_url (`cdp_session` / `async_cdp_session`), borrowing the
+browser's DEFAULT context: a new context is isolated from the profile's
+cookies and would silently drop every session (verified empirically).
 """
 
 import inspect
@@ -106,7 +105,7 @@ async def _patch_async(page) -> None:
 
 # ---------------------------------------------------------------------------
 # CDP attach: launch Chrome ourselves with an HTTP DevTools port, let
-# scrapling connect via cdp_url, and reuse the browser's default context.
+# scrapling connect via cdp_url, and borrow the browser's default context.
 # ---------------------------------------------------------------------------
 
 
@@ -415,28 +414,51 @@ def chrome_session(
         stop_chrome(proc)
 
 
-_PATCH_INSTALLED = False
+def cdp_session(cdp_url: str, **options):
+    """A sync scrapling session on our Chrome (`chrome_session`), in the
+    profile's default context.
+
+    new_context=False borrows `browser.contexts[0]`: a new context is isolated
+    from the profile's cookies (the LinkedIn/Indeed sign-ins, Cloudflare and
+    Akamai clearance). It also applies none of scrapling's context options:
+    the sessions were established with real Chrome's own fingerprint
+    (Gotchas #2). Closing the session closes its tabs and disconnects;
+    `stop_chrome` ends Chrome.
+    """
+    from scrapling.fetchers import RemoteSession
+
+    return RemoteSession(cdp_url, new_context=False, **options)
+
+
+def async_cdp_session(cdp_url: str, **options):
+    """The async flavor of `cdp_session`, for the spiders."""
+    from scrapling.fetchers import AsyncRemoteSession
+
+    return AsyncRemoteSession(cdp_url, new_context=False, **options)
 
 
 # The scrapling release every patch below was written and verified against.
-SCRAPLING_VERSION = "0.4.15"
+SCRAPLING_VERSION = "0.5.3"
 
 
 def verify_scrapling_contract() -> None:
     """Raise unless scrapling is the release our patches target and every
     internal they replace or call still exists in the shape we use.
 
-    install_cdp_default_context_patch() and install_cloudflare_fast_path()
-    replace StealthySession/AsyncStealthySession.start and _cloudflare_solver
-    and call _initialize_context, _detect_cloudflare, ResponseFactory's page
-    readers and the config's cdp_url/proxy_rotator. requirements.lock pins the
-    version; this check makes any other release (a rebuild without the lock, a
-    deliberate upgrade) fail loudly at the first board run instead of looking
-    like a site change. The deploy gate runs it inside the candidate image.
+    install_cloudflare_fast_path() replaces StealthySession/
+    AsyncStealthySession._cloudflare_solver (the remote sessions inherit it)
+    and calls _detect_cloudflare, _wait_for_networkidle(timeout=) and
+    ResponseFactory's page readers; cdp_session()/async_cdp_session() need
+    the remote sessions' new_context option. requirements.lock pins the
+    version; this check makes any other release (a rebuild without the lock,
+    a deliberate upgrade) fail loudly at the first board run instead of
+    looking like a site change. The deploy gate runs it inside the candidate
+    image.
     """
     import importlib.metadata
+    from scrapling.engines._browsers._remote import AsyncRemoteSession, RemoteSession
     from scrapling.engines._browsers._stealth import AsyncStealthySession, StealthySession
-    from scrapling.engines._browsers._validators import StealthConfig
+    from scrapling.engines._browsers._validators import RemoteConfig
     from scrapling.engines.toolbelt.convertor import ResponseFactory
 
     problems = []
@@ -444,8 +466,7 @@ def verify_scrapling_contract() -> None:
     if version != SCRAPLING_VERSION:
         problems.append(f"scrapling {version} is installed; the patches were written for {SCRAPLING_VERSION}")
     # (name, minimum positional parameters we pass, including self)
-    wanted = (("start", 1), ("_cloudflare_solver", 3), ("_initialize_context", 3),
-              ("_detect_cloudflare", 1), ("_wait_for_networkidle", 2))
+    wanted = (("_cloudflare_solver", 3), ("_detect_cloudflare", 1), ("_wait_for_networkidle", 2))
     for cls in (StealthySession, AsyncStealthySession):
         for name, arity in wanted:
             func = getattr(cls, name, None)
@@ -460,13 +481,18 @@ def verify_scrapling_contract() -> None:
                 problems.append(f"{cls.__name__}.{name} takes {len(params)} parameters, we pass {arity}")
             elif name == "_wait_for_networkidle" and "timeout" not in params:
                 problems.append(f"{cls.__name__}._wait_for_networkidle has no timeout parameter")
+    for remote, base in ((RemoteSession, StealthySession), (AsyncRemoteSession, AsyncStealthySession)):
+        if not issubclass(remote, base):
+            problems.append(f"{remote.__name__} no longer inherits {base.__name__}'s solver")
+        if "new_context" not in inspect.signature(remote.__init__).parameters:
+            problems.append(f"{remote.__name__} has no new_context option")
     for name in ("_get_page_content", "_get_async_page_content"):
         if not callable(getattr(ResponseFactory, name, None)):
             problems.append(f"ResponseFactory.{name} is missing")
-    fields = set(getattr(StealthConfig, "__struct_fields__", ()))
-    for name in ("cdp_url", "proxy_rotator"):
+    fields = set(getattr(RemoteConfig, "__struct_fields__", ()))
+    for name in ("cdp_url", "new_context"):
         if name not in fields:
-            problems.append(f"StealthConfig.{name} is missing")
+            problems.append(f"RemoteConfig.{name} is missing")
     if problems:
         raise RuntimeError("scrapling contract changed: " + "; ".join(problems)
                            + ". Re-verify core/browser.py's patches before deploying.")
@@ -486,7 +512,7 @@ class _SolverView:
 
     After clicking the checkbox the solver calls `_wait_for_networkidle(page)`
     with no timeout, i.e. the page default: 120s on Indeed, whose pages never
-    go idle. 321 of 361 Indeed solves (Oct 14-24) took 115-125s. Usually the
+    go idle (still so in scrapling 0.5.3, though upstream #524 was closed). 321 of 361 Indeed solves (Oct 14-24) took 115-125s. Usually the
     challenge had cleared by the end of the wait (solves whose page did go
     idle took 4-8s in all); otherwise the solver then polled 10s and retried,
     and the retry solved it in ~5s. The solver's
@@ -510,10 +536,10 @@ class _SolverView:
 def install_cloudflare_fast_path() -> None:
     """Run scrapling's Cloudflare solver only when the page IS a challenge.
 
-    The solver starts with wait_for_load_state("networkidle", timeout=5000)
-    before it even looks for a challenge, and Wuzzuf/Indeed pages rarely go
-    idle (trackers), so every fetch with solve_cloudflare=True paid ~4-5s
-    with no challenge present (Wuzzuf: 6-8s per run for 0.1s of parsing;
+    The solver looks for a challenge for up to 5s before it gives up
+    (scrapling 0.4 waited up to 5s for networkidle first, and Wuzzuf/Indeed
+    pages rarely go idle), so every fetch with solve_cloudflare=True paid
+    ~5s with no challenge present (Wuzzuf: 6-8s per run for 0.1s of parsing;
     Indeed: every search and detail fetch). Detection is the solver's own
     `_detect_cloudflare` on the page HTML (cType marker or embedded Turnstile
     script), checked at once and again after _CF_RECHECK_MS; a challenge gets
@@ -569,87 +595,3 @@ def install_cloudflare_fast_path() -> None:
     StealthySession._cloudflare_solver = solver
     AsyncStealthySession._cloudflare_solver = async_solver_fast
     StealthySession._rtjobs_cf_fast_path = True
-
-
-def install_cdp_default_context_patch() -> None:
-    """Make scrapling sessions connected via cdp_url reuse the browser's
-    default (persistent profile) context.
-
-    scrapling's own cdp_url path calls browser.new_context(), which is
-    isolated from the profile's cookies — that would silently drop the
-    LinkedIn login session / Wuzzuf cf_clearance cookie on every run.
-    (Verified: cookies added in the default context survive reconnects;
-    new_context() ones don't.) We replace the cdp branch of start() and
-    grab browser.contexts[0] straight after connect_over_cdp — that's the
-    profile's default context. (Careful: AFTER a new_context() call the
-    list gets reordered and index 0 is the isolated one.) Idempotent.
-    """
-    global _PATCH_INSTALLED
-    if _PATCH_INSTALLED:
-        return
-    verify_scrapling_contract()
-
-    from playwright.async_api import async_playwright
-    from playwright.sync_api import sync_playwright
-
-    from scrapling.fetchers import AsyncStealthySession, StealthySession
-
-    orig_sync_start = StealthySession.start
-
-    def sync_start(self):
-        if not getattr(self._config, "cdp_url", None):
-            return orig_sync_start(self)
-        if self.playwright:
-            raise RuntimeError("Session has been already started")
-        self.playwright = sync_playwright().start()
-        try:
-            self.browser = self.playwright.chromium.connect_over_cdp(
-                endpoint_url=self._config.cdp_url
-            )
-            if not self._config.proxy_rotator:
-                assert self.browser is not None
-                if not self.browser.contexts:
-                    raise RuntimeError(
-                        "CDP-connected browser has no default context"
-                    )
-                self.context = self._initialize_context(
-                    self._config, self.browser.contexts[0]
-                )
-            self._is_alive = True
-        except Exception:
-            self.playwright.stop()
-            self.playwright = None
-            raise
-
-    StealthySession.start = sync_start
-
-    orig_async_start = AsyncStealthySession.start
-
-    async def async_start(self):
-        if not getattr(self._config, "cdp_url", None):
-            return await orig_async_start(self)
-        if self.playwright:
-            raise RuntimeError("Session has been already started")
-        self.playwright = await async_playwright().start()
-        try:
-            self.browser = await self.playwright.chromium.connect_over_cdp(
-                endpoint_url=self._config.cdp_url
-            )
-            if not self._config.proxy_rotator:
-                assert self.browser is not None
-                if not self.browser.contexts:
-                    raise RuntimeError(
-                        "CDP-connected browser has no default context"
-                    )
-                self.context = await self._initialize_context(
-                    self._config, self.browser.contexts[0]
-                )
-            self._is_alive = True
-        except Exception:
-            await self.playwright.stop()
-            self.playwright = None
-            raise
-
-    AsyncStealthySession.start = async_start
-
-    _PATCH_INSTALLED = True

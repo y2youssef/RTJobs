@@ -55,14 +55,16 @@ def capture(out: Path):
     out.mkdir(parents=True, exist_ok=True)
     from core import browser, db, telegram
     from boards.base import load_board_selectors
+    from core.log import setup_logging
     from core.scrape_health import ScrapeHealth
     import config
+
+    setup_logging()  # LATENCY lines and board warnings in the capture's output
 
     # Belt and braces: nothing may reach Telegram from a capture.
     telegram.notify_failure = lambda *a, **k: False
     telegram._send = lambda *a, **k: False
     db.init_db()
-    browser.install_cdp_default_context_patch()
     browser.install_cloudflare_fast_path()
     saved: dict[str, list[str]] = {}
 
@@ -123,7 +125,7 @@ def capture(out: Path):
         started = time.time()
         try:
             with browser.chrome_session(profile, config.CHROME_DEBUG_PORT + offset, headless=config.HEADLESS,
-                                        clean_locks=True) as cdp:
+                                        timeout=config.CHROME_START_TIMEOUT_SECONDS, clean_locks=True) as cdp:
                 result = module.scrape(load_board_selectors(board), cdp_url=cdp, health=ScrapeHealth(board))
             flags = {k: v for k, v in result.items() if isinstance(v, bool) and v}
             report["boards"][board] = {"items": len(result.get("items") or []), "flags": flags,
