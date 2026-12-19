@@ -586,6 +586,11 @@ port and logins disabled — never the production profile directly.
   `[wsl2] vmIdleTimeout=-1`, plus a Task Scheduler task at startup ("run whether
   user is logged on or not", the 3-day stop limit UNCHECKED) running
   `wsl.exe -d <distro> --exec sleep infinity`. Windows sleep/hibernate are off.
+- `.wslconfig` also needs `[experimental] autoMemoryReclaim=disabled` (2026-12-19): WSL's
+  default `dropCache` emptied the Linux page cache every ~15 min (`/proc/vmstat drop_pagecache`
+  124 in 31.5 h, `pgsteal_kswapd` 0), so every container re-read its DBs, Chrome and profiles
+  from the HDD (io "full" 52-71%). Changing `.wslconfig` needs `wsl --shutdown` AT THE PC
+  (Tailscale runs inside WSL); stop Docker first so containers stop cleanly.
 - Remote access: Tailscale runs INSIDE WSL (`tailscale up --ssh`). Deploy from
   anywhere: ssh in, `cd ~/RTJobs && git pull && scripts/deploy.sh`. CDP only
   through `ssh -L` (never expose 9222 on the tailnet). At the PC itself,
@@ -684,7 +689,7 @@ port and logins disabled — never the production profile directly.
   Retail; drivers/couriers -> Logistics; junk, unrelated-description and "Owner"
   self-listing posts -> other (they had filled General Management). Short/empty/
   boilerplate descriptions are NOT junk. Results in docs/classifier-validation.md.
-- Review-driven rules (user OK 2026-12-19, prompt `619d0282c222b1ee`): Claude reviewed all
+- Review-driven rules (user OK 2026-12-19, prompt `619d0282c222b1ee`, live 07:26): Claude reviewed all
   3,812 uncertain jobs; spam (status titles like Owner/Member/Voluntee, another company's
   vacancy under an unrelated school/government/brand page, profiles, franchise/partner
   schemes) -> other, never founder_owner; LinkedIn's generated or unfilled template text
@@ -822,6 +827,11 @@ port and logins disabled — never the production profile directly.
   Chrome 159: no profile restore): scrapling 0.5.3 (patchright 1.64.4; RemoteSession
   default context replaces our start() patch, Gotchas #2), newest packages, Chrome
   start limit 30 -> 60 s. Tested first on profile copies (all four boards, live sites).
+- 2026-12-19 07:26 Cairo: main `e32ff3f` deployed (image
+  `production-e32ff3f-20261219-0723`, rollback `rollback-20261219-0723` = 8fa4842; Claude ran
+  deploy.sh at the user's request): review-driven classifier rules, prompt `619d0282c222b1ee`
+  (Enrichment section). Same morning the PC's `.wslconfig` got `[experimental]
+  autoMemoryReclaim=disabled` (Production host).
 
 ## Database lock waits (2026-12-06, `6153060`, live 13:47 Cairo)
 - Symptom: workers crashed on `sqlite3.OperationalError: database is locked` and
