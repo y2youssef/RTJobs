@@ -100,6 +100,7 @@
       "software_architecture",
       "embedded",
       "game_development",
+      "hardware_chip_design",
       "general"
     ],
     "data_ai_analytics": [
@@ -210,6 +211,7 @@
       "vocational_training",
       "instructional_design",
       "academic_administration",
+      "sports_fitness",
       "general"
     ],
     "legal_compliance_risk": [
@@ -258,6 +260,7 @@
       "physics_mathematics",
       "scientific_rd",
       "laboratory_research",
+      "agriculture_agronomy",
       "general"
     ],
     "consulting_strategy": [

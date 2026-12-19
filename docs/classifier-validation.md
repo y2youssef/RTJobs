@@ -120,3 +120,54 @@ train-driver trainer, a driver recruiter, a PA-and-driver and van sales reps;
 Synthires STEM -> Science, Mercor
 finance expert -> Finance, call-center titles -> Customer Service). Cost and
 latency unchanged ($0.39 vs $0.375 per 1k jobs, same p50). Total spend $0.23.
+
+## Review-driven rules — 2026-12-19 (branch `classifier/review-2026-12-19`, not deployed)
+
+Claude reviewed every uncertain job on prompt `471001db34d1b320` (needs_review, Medium or
+`other`: 3,812 of 43,416 classified): 3,321 correct, 213 not a real vacancy, 209 wrong family,
+22 wrong specialization, 47 unsure. Uncertain General Management jobs were mostly spam (71 of 88:
+"Owner"/"Member" self-listings, a "CEO" network-partner scheme), and 85 of 379 `other` jobs had a
+real family (LinkedIn's generated "Role Description: This is a full-time role for ..." text read as
+unrelated). Across all 43,416, 151 of the 168 bare status titles (Owner, Member, Volunteer,
+Freelancer, Student...) were outside `other`.
+
+Prompt version `619d0282c222b1ee` (first draft `9399636b4ca71241`):
+- Not a real vacancy, now spelled out: status-only titles (a company description alone is not an
+  opening; never founder_owner), another company's vacancy under a school/government/NGO/unrelated
+  page (cut-off titles like Voluntee), first-person profiles, franchise/partner/pay-to-join schemes.
+- LinkedIn's generated text and company-intro-only descriptions are boilerplate: the title routes.
+- CLOSE CALLS block: agency account managers -> Marketing; social media moderators answering
+  customers -> Customer Service (policy review -> content_moderation); scripted contact-center tech
+  support and call quality analysts -> Customer Service; accountants in an ERP -> Finance; "TA" =
+  talent acquisition; reservations agents -> Hospitality; plus homes for taxonomy gaps (social
+  workers, lifeguards, pilots/ship officers, aircraft/ship maintenance, cabin crew).
+- Taxonomy: no new family (each needs a channel; the biggest gap is ~70 jobs in 3 months). Three
+  specializations, analytics only: science_research `agriculture_agronomy`, education_training
+  `sports_fitness`, software_engineering `hardware_chip_design` (taxonomy.json AND schema.json).
+  `schema_version` stays `job_family_v2`: changing it would mark every classified job obsolete.
+- Second draft, after the first draft's regressions: an unfilled template under a professional title
+  routes by the title; selling titles stay Sales at contact centers/BPOs; language-speaker titles at
+  contact centers -> Customer Service; a post with several openings in one field -> that field; the
+  mismatched-page rule never fires on a company's own, brand or group post or a neighboring role there.
+- `evaluation.json` cases 32-39 cover the new rules.
+
+Measured with `openai/gpt-6-luna`, production request body, batches of 10, throwaway data, on 744
+real jobs (Claude's 213 not-a-job + 209 wrong-family + 22 wrong-spec + 300 random "correct"). The old
+prompt was RE-RUN on the same jobs in the same batches, so only the prompt differs:
+
+| Set | Old prompt re-run | Draft 1 | Draft 2 |
+|---|---|---|---|
+| not a real job -> other (213) | 15 | 158 | 156 |
+| wrong family fixed (209) | 40 | 56 | 83 |
+| wrong specialization fixed (22) | 6 | 8 | 5 |
+| "correct" kept their family (300) | 242 | 230 | 227 |
+| total right (744) | 303 | 452 | 471 |
+| evaluation.json cases | — | 39/39 | 39/39 |
+
+Re-running the unchanged prompt already moved 58 of the 300 "correct" jobs (batch context and model
+variance): production labels are not a stable baseline. Where draft 2 and the old prompt disagree,
+212 jobs got better and 43 worse; about 10 of the 43 are the new rules on purpose (pilot -> Logistics,
+moderator -> Customer Service, agency account managers -> Marketing, mismatched-page posts -> other).
+Left over: "Travel Agency Jobs" and a Patient Navigator still go to other; two call-center titles with
+sales duties went to Sales. Jobs sent to other: 111 old, 226 draft 2 (mostly the spam). Cost: $0.84
+for all three runs. Files: research/review/prompt-test/ (git-ignored: luna_run.py, compare.py).

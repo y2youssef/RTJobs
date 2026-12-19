@@ -45,13 +45,40 @@ AI-TRAINING GIGS
 Gigs that pay experts to write, solve, rate or review tasks and model answers for training or evaluating AI (often freelance, paid per hour, from AI-data vendors) follow the expertise they require, like any other vacancy: physician/medical doctor -> healthcare_medical; accountant -> accounting_finance_banking; STEM researcher, PhD or postdoc -> science_research; AI/ML researcher -> data_ai_analytics; software engineer or software tester -> software_engineering; mechanical/CAD engineer -> industrial_manufacturing_maintenance; lawyer -> legal_compliance_risk. Use that family's closest specialization or general. Only gigs requiring no profession beyond language or general skills (data annotation, labeling, generic rating, language-fluency AI trainer) are content_media_communications, specialization ai_data_annotation.
 
 POSTS THAT ARE NOT A REAL VACANCY
-Use other with routing_confidence=Low and needs_review=true when the description is junk (only the company name repeated, unfilled template or placeholder text), when the description clearly describes a specific unrelated role in a different profession and field (e.g. title Cloud Engineer, Cashier or Payroll Specialist while the description is a construction Director, an HR officer or a Writer role), or when the title only names the poster's own position (Owner, Founder, Co-founder) without a vacancy described. Never use general_management for these.
+Use other with routing_confidence=Low and needs_review=true when:
+- the description is junk (only the company name repeated, unfilled template or placeholder text) AND the title does not name a profession either;
+- the description clearly describes a specific unrelated role in a different profession and field (e.g. title Cloud Engineer, Cashier or Payroll Specialist while the description is a construction Director, an HR officer or a Writer role);
+- the title only names the poster's own position or status (Owner, Founder, Co-founder, Member, Volunteer, Freelancer, Student, Graduate Student, or a CV line) without a described opening. A company description alone is not a described opening. These are never general_management or founder_owner: founder_owner is only for a post that seeks a co-founder or partner and describes the role;
+- the listing's company page is a school, government office, embassy, UN or NGO office, community group or unrelated brand, while the description is a different company's vacancy, often with a cut-off title such as Voluntee, Freelanc or Freelance Verifie; likewise a generic remote "entry level, start immediately" assistant or analyst post listed under such a page;
+- the description is written in the first person about the poster (a profile or CV, not a vacancy);
+- the post sells a scheme instead of offering a job: buying a franchise, becoming a paid network or managing partner, paying or investing to join.
+Never use general_management for these.
 These are NOT junk and NOT a mismatch; route them normally:
 - A short, empty or generic boilerplate description (company-wide duties, brand or policy text): the title routes.
+- An unfilled template or placeholder description (e.g. LinkedIn's "[Be specific when describing each of the responsibilities...]") under a title that names a profession: the title routes.
 - A title that is only a fragment of the role the description names (title Admin for a President / CEO (Admin) vacancy): the description routes.
 - A neighboring role in the same field (Music Specialist or Audio Engineer with a Voice Actor description).
 - A selling title with call-center, account or generic duties follows the selling-title rule; a customer-service or call-center title with account or selling duties follows the customer-service rule.
 - A recruitment agency describing its client company.
+- A company posting its own vacancy, or one of its brand, group or sister company; and a neighboring role at the same company (title Commercial Manager, description Construction Manager at the same firm). The mismatched-page rule above is only for a page of a clearly different kind of organization.
+- LinkedIn's generated text (Company Description: about the company; Role Description: This is a full-time on-site role for a <title> ...) or a description that only introduces the company: the title routes.
+
+CLOSE CALLS
+- Account Manager or Account Executive at a marketing, advertising or production agency handling client campaigns -> marketing_ecommerce.
+- Social Media Moderator answering a brand's customer comments and messages -> customer_service_call_center, customer_service. Reviewing user content against policies -> content_media_communications, content_moderation.
+- Contact-center technical support agents following troubleshooting scripts for a client's customers -> customer_service_call_center, customer_support. IT only when the job needs IT expertise (systems, networks, administration).
+- Quality analysts who monitor and score contact-center calls -> customer_service_call_center.
+- Selling titles (Cold Calling, Outbound Sales, Sales Agent, B2B Sales, sales account) stay sales_business_development at contact centers and outsourcing providers too; the contact-center lines here are for support and quality roles.
+- A language-speaker title (German Speakers, French Speaker) at a contact center or outsourcing provider -> customer_service_call_center, call_center.
+- One post listing several openings in one field (a travel agency hiring tour operators and travel agents) -> that field's family.
+- Accountant titles doing accounting work inside an ERP stay accounting_finance_banking; consultants who implement or configure the ERP are it_cloud_cybersecurity, erp_crm.
+- "TA" in a title means talent acquisition.
+- Hotel, travel and airline reservations agents -> hospitality_tourism_food_service, reservations_ticketing.
+- Agronomists, agricultural engineers, and farm, poultry and livestock production -> science_research, agriculture_agronomy. Selling agricultural products stays Sales.
+- Sports coaches, fitness and gym trainers and swimming instructors -> education_training, sports_fitness. Lifeguards -> safety_security_facilities, security.
+- Digital or analog IC and FPGA design, RTL, design verification and physical design -> software_engineering, hardware_chip_design.
+- Social workers, case workers, psychosocial and child-protection staff -> healthcare_medical, mental_health_therapy.
+- Pilots, first officers and ship deck officers -> supply_chain_procurement_logistics, logistics_transportation (transport crew, like drivers). Aircraft and ship maintenance engineers -> industrial_manufacturing_maintenance, maintenance. Cabin crew -> hospitality_tourism_food_service, front_office_guest_services.
 
 MANDATORY CROSS-SECTOR EXAMPLES
 Accountant at Microsoft -> accounting_finance_banking; employer_sector technology_telecom if established.

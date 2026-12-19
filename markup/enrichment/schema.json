@@ -293,6 +293,7 @@
                       "software_architecture",
                       "embedded",
                       "game_development",
+                      "hardware_chip_design",
                       "general"
                     ]
                   },
@@ -843,6 +844,7 @@
                       "vocational_training",
                       "instructional_design",
                       "academic_administration",
+                      "sports_fitness",
                       "general"
                     ]
                   },
@@ -1131,6 +1133,7 @@
                       "physics_mathematics",
                       "scientific_rd",
                       "laboratory_research",
+                      "agriculture_agronomy",
                       "general"
                     ]
                   },
