@@ -508,5 +508,127 @@
     "expected": {
       "classification.job_family": "customer_service_call_center"
     }
+  },
+  {
+    "name": "status_title_mismatched_page",
+    "job": {
+      "id": 32,
+      "source": "linkedin",
+      "title": "Voluntee",
+      "company": "Al Nour Girls School",
+      "description": "Company Description: Little Steps is Egypt's fastest-growing kidswear brand with 40 stores. Role Description: This is a full-time on-site role for a Cashier at our Nasr City store, handling payments and customer queries.",
+      "extra": {}
+    },
+    "expected": {
+      "classification.job_family": "other",
+      "classification.routing_confidence": "Low",
+      "classification.needs_review": true
+    }
+  },
+  {
+    "name": "owner_self_listing",
+    "job": {
+      "id": 33,
+      "source": "linkedin",
+      "title": "Owner",
+      "company": "Bright Path Trading",
+      "description": "Bright Path Trading is a Cairo-based importer of household goods, serving retailers across Egypt since 2015.",
+      "extra": {}
+    },
+    "expected": {
+      "classification.job_family": "other",
+      "classification.routing_confidence": "Low",
+      "classification.needs_review": true
+    }
+  },
+  {
+    "name": "franchise_scheme",
+    "job": {
+      "id": 34,
+      "source": "linkedin",
+      "title": "Business Development Manager",
+      "company": "KickStart Soccer Academies",
+      "description": "Own your own KickStart Soccer franchise! Invest from $15,000, run kids' football classes in your city and earn from day one. Full training and marketing support for our franchise partners.",
+      "extra": {}
+    },
+    "expected": {
+      "classification.job_family": "other",
+      "classification.routing_confidence": "Low",
+      "classification.needs_review": true
+    }
+  },
+  {
+    "name": "linkedin_template_is_boilerplate",
+    "job": {
+      "id": 35,
+      "source": "linkedin",
+      "title": "Accountant",
+      "company": "Delta Builders",
+      "description": "Company Description: Delta Builders is a construction contractor delivering residential and commercial projects across Egypt. Role Description: This is a full-time on-site role for an Accountant located in Giza.",
+      "extra": {}
+    },
+    "expected": {
+      "classification.job_family": "accounting_finance_banking"
+    }
+  },
+  {
+    "name": "social_media_moderator_customers",
+    "job": {
+      "id": 36,
+      "source": "linkedin",
+      "title": "Social Media Moderator",
+      "company": "Glow Cosmetics",
+      "description": "Reply to customer comments and messages on our Facebook and Instagram pages, answer product and order questions, log complaints and escalate delivery issues.",
+      "extra": {}
+    },
+    "expected": {
+      "classification.job_family": "customer_service_call_center",
+      "classification.specialization": "customer_service"
+    }
+  },
+  {
+    "name": "agronomist",
+    "job": {
+      "id": 37,
+      "source": "linkedin",
+      "title": "Agricultural Engineer",
+      "company": "Green Valley Farms",
+      "description": "Supervise crop planting, irrigation schedules and fertilizer programs on our 500-feddan farm, monitor plant health and pests, and manage the field workers.",
+      "extra": {}
+    },
+    "expected": {
+      "classification.job_family": "science_research",
+      "classification.specialization": "agriculture_agronomy"
+    }
+  },
+  {
+    "name": "chip_design_verification",
+    "job": {
+      "id": 38,
+      "source": "linkedin",
+      "title": "Senior Design Verification Engineer",
+      "company": "SiliconWave",
+      "description": "Build SystemVerilog/UVM testbenches for our SoC IP blocks, write coverage plans, debug RTL failures with designers and close functional coverage.",
+      "extra": {}
+    },
+    "expected": {
+      "classification.job_family": "software_engineering",
+      "classification.specialization": "hardware_chip_design"
+    }
+  },
+  {
+    "name": "gym_trainer",
+    "job": {
+      "id": 39,
+      "source": "linkedin",
+      "title": "Personal Trainer",
+      "company": "FitZone Gyms",
+      "description": "Design training programs for gym members, run one-to-one and group fitness sessions, track progress and keep the gym floor safe.",
+      "extra": {}
+    },
+    "expected": {
+      "classification.job_family": "education_training",
+      "classification.specialization": "sports_fitness"
+    }
   }
 ]

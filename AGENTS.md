@@ -684,6 +684,17 @@ port and logins disabled — never the production profile directly.
   Retail; drivers/couriers -> Logistics; junk, unrelated-description and "Owner"
   self-listing posts -> other (they had filled General Management). Short/empty/
   boilerplate descriptions are NOT junk. Results in docs/classifier-validation.md.
+- Review-driven rules (user OK 2026-12-19, prompt `619d0282c222b1ee`): Claude reviewed all
+  3,812 uncertain jobs; spam (status titles like Owner/Member/Voluntee, another company's
+  vacancy under an unrelated school/government/brand page, profiles, franchise/partner
+  schemes) -> other, never founder_owner; LinkedIn's generated or unfilled template text
+  under a professional title routes by the title; a CLOSE CALLS block (agency account
+  managers -> Marketing, scripted contact-center support/QA -> Customer Service, selling
+  titles stay Sales at BPOs, "TA" = talent acquisition, reservations -> Hospitality, homes
+  for gap jobs). No new family (each needs a channel); 3 specializations: science_research
+  agriculture_agronomy, education_training sports_fitness, software_engineering
+  hardware_chip_design, in taxonomy.json AND schema.json (schema_version stays
+  job_family_v2). A/B on luna vs the old prompt RE-RUN (744 jobs): 471 vs 303 right.
 - User direction 2026-10-04: after staging tests, clean/push and enable production
   classification AND channel delivery. There are 25 named families plus `other`.
   Route only by job_family; employer_sector is analytics-only. All 26 channel
