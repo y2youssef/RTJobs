@@ -673,6 +673,10 @@ databases, Chrome and profiles from the HDD (31 h: fbscraper-telegram 37.5 GB, u
 gained `[experimental]` `autoMemoryReclaim=disabled` (backup `.wslconfig.bak-20261219`); the
 user stopped Docker, ran `wsl --shutdown` at the PC and started WSL again. Every container came
 back by itself; the first cycle after boot was ok on all four boards.
+Measured 36 min after the restart: `drop_pagecache` 0 (was ~2 per 30 min), page cache 4.7 GB,
+io pressure "full" avg300 6.9% (was 52-71%); RTJobs 52/52 runs ok, chrome_cold_start p90 0.3 s
+(was 25-30 s), board_run p50 17 s / p90 27.5 s (was 30 / 104 s that morning, 20 / 95 s on
+Dec 12-13). fbscraper-telegram read 429 MB once, then from RAM (was ~1.2 GB/h).
 (fbscraper-telegram also full-scans its 314 MB listings table every 5 min; an index fixes it,
 left to the user: not an RTJobs change.)
 
