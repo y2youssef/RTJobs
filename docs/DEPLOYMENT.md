@@ -661,3 +661,29 @@ Database `quick_check` ok; containers and the schedule came back by themselves (
 cycle 19:22). Nothing lost: LinkedIn's first run read back to 18:00 (23 jobs); the other
 boards found 0-3 new cards on their first page. Two runs stay `running` (cut mid-run).
 
+
+## 2026-12-19 Cairo: WSL keeps the file cache; review-driven classifier rules (`e32ff3f`)
+**07:14, WSL setting (not a deploy).** RTJobs boards had slowed down 6-8 s each since the
+Dec 14-18 outages (cycle p50 39 s vs 27 s on Dec 12-13), with the PC's HDD 52-71% "full" io
+pressure. Cause: WSL 3.0.5's default `[experimental] autoMemoryReclaim=dropCache` threw the
+whole Linux page cache away whenever the VM idled: `/proc/vmstat drop_pagecache` = 124 in
+31.5 h, while `pgsteal_kswapd` = 0 (never real memory pressure). Every container re-read its
+databases, Chrome and profiles from the HDD (31 h: fbscraper-telegram 37.5 GB, upwork-scraper
+19.5, fbscraper-dubizzle 13.5, fbscraper-facebook 10.3, all RTJobs ~7). `C:\Users\Youssef\.wslconfig`
+gained `[experimental]` `autoMemoryReclaim=disabled` (backup `.wslconfig.bak-20261219`); the
+user stopped Docker, ran `wsl --shutdown` at the PC and started WSL again. Every container came
+back by itself; the first cycle after boot was ok on all four boards.
+(fbscraper-telegram also full-scans its 314 MB listings table every 5 min; an index fixes it,
+left to the user: not an RTJobs change.)
+
+**07:26, `e32ff3f` deployed** (`classifier/review-2026-12-19`, docs/classifier-validation.md):
+prompt `619d0282c222b1ee` (was `471001db34d1b320`): spam and close-call rules from Claude's
+review of all 3,812 uncertain jobs; 3 new specializations (taxonomy.json + schema.json;
+schema_version unchanged, so nothing is re-queued and no channel changes). Tested on luna
+against the old prompt re-run on the same 744 jobs: 471 vs 303 right; 39/39 evaluation cases.
+Claude ran `scripts/deploy.sh` at the user's request: gate passed (51 checks, scrapling
+contract, Chrome 159.0.8154.58), switched 07:26:04, verified 07:27:31 (all four boards ok/ok).
+Image `rtjobs-scraper:production-e32ff3f-20261219-0723`; rollback target
+`rtjobs-scraper:rollback-20261219-0723` (= 8fa4842). The enrichment worker reports prompt
+`619d0282c222b1ee`. A rollback does NOT revert the prompt (markup/ is bind-mounted from the
+main checkout): revert `markup/enrichment/` on main for that.
